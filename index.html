@@ -9,15 +9,14 @@
   <link rel="stylesheet" href="vendor/fonts/outfit.css">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css">
-  <link rel="stylesheet" href="assets/style.css?v=20261210c">
+  <link rel="stylesheet" href="assets/style.css?v=20261210e">
 </head>
 <body>
   <header class="band" id="band">
     <h1>Explore actions <span>· Interactive map</span></h1>
     <div class="band-right">
-      <span class="viewing">You are viewing</span>
       <span class="band-count" id="bandCount" aria-live="polite"></span>
-      <button type="button" class="band-btn" id="shareView"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="shareLbl">Copy link to this view</span></button>
+      <button type="button" class="band-btn" id="shareView" title="Copy the link to this view (filters, colours and map position)"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="shareLbl">Share this view</span></button>
     </div>
   </header>
 
@@ -67,6 +66,6 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="vendor/markercluster/leaflet.markercluster.js"></script>
-  <script src="assets/app.js?v=20261210c"></script>
+  <script src="assets/app.js?v=20261210e"></script>
 </body>
 </html>
