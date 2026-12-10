@@ -10,7 +10,7 @@ Passi di geocoding (tutti con cache in data/geocode-cache.json, quindi ogni
 export successivo geocodifica solo gli indirizzi nuovi):
   1. city    -> centro della città/comune (serve come base e come controllo di coerenza)
   2. address -> indirizzo preciso (via + numero civico), accettato solo se cade
-                entro 30 km dal centro della città, altrimenti si resta sul centro città
+                entro 50 km dal centro della città (--max-km), altrimenti si resta sul centro città
   3. fallback regione / paese per le righe la cui città non viene trovata
 
 Nel file pubblico finiscono SOLO le colonne in COLUMNS qui sotto (nessun dato personale).
@@ -222,13 +222,15 @@ def city_lookup(gc, g):
         v = gc.lookup(k2, ", ".join(p for p in [g["city"], *extra] if p), cc)
     return v
 
+MAX_KM = 50   # distanza massima tra centro città e indirizzo trovato (può essere cambiata con --max-km)
+
 def addr_key(g):
     return f"a|{g['country'].lower()}|{g['city'].lower()}|{g['street'].lower()}|{g['number'].lower()}"
 
 def addr_lookup(gc, g, centre):
     if not g["street"] or not g["city"]: return None
     cc = COUNTRY_CC.get(g["country"])
-    near = (lambda res: centre is None or hav(centre, (float(res["lat"]), float(res["lon"]))) <= 30)
+    near = (lambda res: centre is None or hav(centre, (float(res["lat"]), float(res["lon"]))) <= MAX_KM)
     street_no = " ".join(p for p in [g["street"], g["number"]] if p)
     v = gc.lookup(addr_key(g), f"{street_no}, {g['city']}", cc, accept=near)
     if v == "TIMEOUT": return v
@@ -250,6 +252,7 @@ def main():
     ap.add_argument("--passes", default="city,address")
     ap.add_argument("--max-minutes", type=float, default=0)
     ap.add_argument("--no-network", action="store_true", help="non geocodificare: usa solo la cache")
+    ap.add_argument("--max-km", type=float, default=50, help="un indirizzo trovato a più km dal centro della città viene scartato (vie omonime altrove)")
     ap.add_argument("--workers", type=int, default=4, help="richieste in parallelo (il ritmo resta 1/s)")
     ap.add_argument("--cache", default=CACHE, help="file di cache del geocoding")
     ap.add_argument("--out", default=OUT, help="file JSON di output")
@@ -259,6 +262,7 @@ def main():
 
     items = [normalise(r) for r in read_rows(a.source)]
     print(f"Righe lette: {len(items)}")
+    global MAX_KM; MAX_KM = a.max_km
     gc = Geocoder(a.cache, deadline)
     if a.no_network: gc.deadline = 1  # già scaduto: solo cache
 
