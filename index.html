@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>European Week for Waste Reduction – Actions map</title>
+  <meta name="description" content="Interactive, filterable map of the actions registered for the European Week for Waste Reduction.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2714%27 fill=%27%23418236%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%275%27 fill=%27%23fff%27/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="vendor/fonts/outfit.css">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="band" id="band">
+    <h1>Explore actions <span>· Interactive map</span></h1>
+    <div class="band-count" id="bandCount" aria-live="polite"></div>
+  </header>
+
+  <div id="app" class="collapsed-init">
+    <aside id="sidebar" aria-label="Filters and map settings">
+      <button id="toggle" class="toggle" type="button" aria-expanded="true" aria-controls="sidebar" title="Hide / show filters">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="toggle-label">Filters</span>
+      </button>
+
+      <div class="side-scroll">
+        <div class="search">
+          <input id="q" type="search" placeholder="Search …" autocomplete="off" aria-label="Search actions">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </div>
+        <p class="hint">Search by action <strong>title</strong>, <strong>city</strong> or <strong>address</strong>.</p>
+
+        <div class="summary">
+          <div class="summary-num"><strong id="shownCount">–</strong> <span id="totalCount"></span></div>
+          <div class="summary-actions">
+            <button type="button" class="btn-line" id="zoomResults">Zoom to results</button>
+            <button type="button" class="btn-line" id="shareView">Copy link to this view</button>
+            <button type="button" class="btn-line" id="resetAll">Reset filters</button>
+          </div>
+        </div>
+
+        <section class="facet" data-facet="settings">
+          <h2 class="facet-h"><span>Map settings</span><i class="caret"></i></h2>
+          <div class="facet-b">
+            <label class="field-label" for="colorBy">Colour points by</label>
+            <select id="colorBy"></select>
+            <p class="hint small">The colour setting is kept while you filter.</p>
+          </div>
+        </section>
+
+        <section class="facet" data-facet="e"><h2 class="facet-h"><span>Entity type</span><i class="caret"></i></h2><div class="facet-b" id="f-e"></div></section>
+        <section class="facet" data-facet="th"><h2 class="facet-h"><span>Action theme</span><i class="caret"></i></h2><div class="facet-b" id="f-th"></div></section>
+        <section class="facet" data-facet="d"><h2 class="facet-h"><span>Date</span><i class="caret"></i></h2><div class="facet-b" id="f-d"></div></section>
+        <section class="facet" data-facet="co"><h2 class="facet-h"><span>Country</span><i class="caret"></i></h2><div class="facet-b scrolly" id="f-co"></div></section>
+        <section class="facet" data-facet="rg" id="facet-rg" hidden><h2 class="facet-h"><span>Region</span><i class="caret"></i></h2><div class="facet-b scrolly" id="f-rg"></div></section>
+
+        <p class="foot" id="foot"></p>
+      </div>
+    </aside>
+
+    <main id="mapwrap">
+      <div id="map" role="application" aria-label="Map of actions"></div>
+      <div id="loading" class="loading">Loading actions …</div>
+      <div id="error" class="error" hidden></div>
+    </main>
+  </div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="vendor/markercluster/leaflet.markercluster.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
