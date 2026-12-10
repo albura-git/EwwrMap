@@ -178,6 +178,7 @@
     updateCounts(); updateLegend(); updateRegionVisibility();
     $('#bandCount').textContent = fmtN(VIS.length) + (VIS.length === ALL.length ? ' actions' : ' of ' + fmtN(ALL.length) + ' actions');
     if (zoomCtl) zoomCtl.hidden = !hasFilters();
+    $('#resetAll').disabled = !hasFilters();
     if (!opts.noUrl) syncUrl();
   }
 
@@ -490,13 +491,14 @@
     if (!view) { /* default: Europe-centred world view */ }
 
     $('#q').addEventListener('input', e => { clearTimeout(boot.t); boot.t = setTimeout(() => { S.q = norm(e.target.value.trim()); applyFilters(); }, 200); });
+    const sideScroll = $('.side-scroll'); sideScroll.addEventListener('scroll', () => $('.reset-bar').classList.toggle('scrolled', sideScroll.scrollTop > 4), { passive: true });
     $('#clusterToggle').addEventListener('change', e => { S.cl = e.target.checked; closePopup(); applyFilters(); });
     $('#resetAll').addEventListener('click', () => {
       Object.assign(S, { q: '', df: '', dt: '' }); ['e', 'th', 'co', 'rg', 'd'].forEach(k => S[k].clear());
       syncControls(); applyFilters(); closePopup();
     });
     $('#shareView').addEventListener('click', async e => {
-      const b = e.currentTarget, old = b.textContent;
+      const b = $('#shareLbl'), old = 'Copy link to this view';
       syncUrl(); await new Promise(r => setTimeout(r, 300));
       try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied ✓'; }
       catch { window.prompt('Copy this link:', location.href); }

@@ -30,7 +30,7 @@ button, input, select { font: inherit; color: inherit; }
 .band-right { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .viewing { opacity: .92; white-space: nowrap; }
 .band-count { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; white-space: nowrap; font-weight: 500; }
-.band-btn { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; white-space: nowrap; }
+.band-btn { display: inline-flex; align-items: center; gap: 7px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; white-space: nowrap; }
 .band-btn:hover { background: #fff; color: var(--olive); }
 /* embedded in another page: keep only the counter and the share button */
 body.embed .band { height: 42px; flex-basis: 42px; justify-content: flex-end; }
@@ -71,12 +71,11 @@ body.embed .band h1 { display: none; }
 .hint { font-size: 12px; margin: 10px 0 0; color: #5d6655; }
 .hint.small { margin-top: 8px; }
 
-.summary { margin: 18px 0 6px; padding: 12px 0 14px; border-top: 1px solid var(--olive); }
-.btn-line {
-  background: #fff; border: 1px solid var(--olive); border-radius: 0; padding: 5px 10px; font-size: 12.5px; cursor: pointer;
-  text-transform: uppercase; letter-spacing: .03em; color: var(--olive);
-}
-.btn-line:hover { background: var(--olive); color: #fff; }
+.reset-bar { position: sticky; top: -22px; z-index: 5; margin: -22px -22px 16px; padding: 12px 22px 10px; background: var(--panel); transition: box-shadow .2s; }
+.reset-bar.scrolled { box-shadow: 0 6px 8px -6px rgba(0,0,0,.28); }
+.reset-link { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--olive); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.reset-link:hover:not(:disabled) { color: var(--green); }
+.reset-link:disabled { opacity: .4; text-decoration: none; cursor: default; }
 
 /* ---------- facets ---------- */
 .facet { border-top: 1px solid var(--olive); margin-top: 18px; padding-top: 14px; }
