@@ -1,0 +1,50 @@
+name: Aggiorna i dati della mappa
+
+# Si avvia da solo quando carichi un nuovo export in data/source/actions.xlsx,
+# oppure a mano da Actions -> "Aggiorna i dati della mappa" -> Run workflow.
+on:
+  push:
+    paths:
+      - "data/source/actions.xlsx"
+      - "scripts/build_data.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-map-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install openpyxl
+
+      # Il geocoding rispetta il limite di Nominatim (1 richiesta al secondo): il primo giro completo
+      # richiede alcune ore, poi la cache (data/geocode-cache.json) rende gli aggiornamenti molto più veloci.
+      # Lo script si ferma da solo dopo 330 minuti salvando la cache; basta rilanciarlo per proseguire.
+      - name: Costruisci data/data.json
+        env:
+          NOMINATIM_EMAIL: ${{ vars.NOMINATIM_EMAIL }}
+        run: python scripts/build_data.py --max-minutes 330
+
+      - name: Salva i risultati nel repository
+        if: always()
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/data.json data/geocode-cache.json data/not-on-map.csv
+          if git diff --cached --quiet; then echo "Nessuna modifica"; else
+            git commit -m "Aggiorna dati mappa"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push
+          fi
