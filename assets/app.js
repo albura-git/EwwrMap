@@ -22,6 +22,11 @@
     home: { center: [47.5, 10], zoom: 4 },
     themeOrder: ['Refuse', 'Rethink', 'Reduce', 'Reuse', 'Repair', 'Refurbish', 'Remanufacture', 'Repurpose', 'Recycle', 'Rot', 'Clean up'],
     palette: ['#3E4762', '#418236', '#E08A1E', '#2A9DB8', '#A0446E', '#8C6D3F', '#6C5BA7', '#C0392B'],
+    /* One colour per R, in the order of the waste hierarchy (Refuse = top priority). */
+    themeColors: {
+      'Refuse': '#C0392B', 'Rethink': '#E0661E', 'Reduce': '#E3B31E', 'Reuse': '#8CBF3F', 'Repair': '#2E8B3E',
+      'Refurbish': '#1FA3A3', 'Remanufacture': '#2F7DB8', 'Repurpose': '#3E4762', 'Recycle': '#7A5CB0', 'Rot': '#8C6D3F', 'Clean up': '#C2457F',
+    },
     otherColor: '#9AA19A',
     singleColor: '#418236',
     rampDates: ['#3E4762', '#2A9DB8', '#6BAA3F', '#E3B31E', '#D4552B'],
@@ -31,12 +36,12 @@
   /* Colour modes offered in "Map settings". Add a new entry here to add a new way of colouring the points. */
   const MODES = {
     entity:   { label: 'Entity type' },
+    theme:    { label: 'Action theme (R)' },
     start:    { label: 'Date (first day of the action)' },
     duration: { label: 'Duration of the action' },
-    country:  { label: 'Country' },
     none:     { label: 'Single colour' },
   };
-  const FACET_LABEL = { entity: 'Entity type', start: 'First day', duration: 'Duration', country: 'Country' };
+  const FACET_LABEL = { entity: 'Entity type', theme: 'Action theme (R)', start: 'First day', duration: 'Duration' };
 
   /* ------------------------------------------------------------------ helpers */
   const $ = (s, r = document) => r.querySelector(s);
@@ -81,8 +86,8 @@
   };
 
   /* ------------------------------------------------------------------ state */
-  const S = { q: '', e: new Set(), th: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity' };
-  let ALL = [], VIS = [], META = {}, map, cluster, legendEl, dateMode = 'chips', colorInfo = {}, dateList = [];
+  const S = { q: '', e: new Set(), th: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity', cl: true };
+  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, dateMode = 'chips', colorInfo = {}, dateList = [];
   let popup = null;
   const FACETS = {};            // facet id -> {values:[...], opts:{value:{row,n,input,dot}}, get:a=>[...]}
 
@@ -95,6 +100,7 @@
     S.e = setList(p, 'e'); S.th = setList(p, 'th'); S.co = setList(p, 'co'); S.rg = setList(p, 'rg'); S.d = setList(p, 'd');
     S.df = p.get('df') || ''; S.dt = p.get('dt') || '';
     S.cb = MODES[p.get('cb')] ? p.get('cb') : 'entity';
+    S.cl = p.get('cl') !== '0';
     const v = (p.get('v') || '').split(',').map(Number);
     return v.length === 3 && v.every(Number.isFinite) ? v : null;
   }
@@ -107,6 +113,7 @@
       for (const k of ['e', 'th', 'co', 'rg', 'd']) if (S[k].size) p.set(k, [...S[k]].join('|'));
       if (S.df) p.set('df', S.df); if (S.dt) p.set('dt', S.dt);
       if (S.cb !== 'entity') p.set('cb', S.cb);
+      if (!S.cl) p.set('cl', '0');
       if (map) { const c = map.getCenter(); p.set('v', [c.lat.toFixed(3), c.lng.toFixed(3), map.getZoom()].join(',')); }
       const h = p.toString();
       history.replaceState(null, '', location.pathname + location.search + (h ? '#' + h : ''));
@@ -115,7 +122,6 @@
 
   /* ------------------------------------------------------------------ colour modes */
   function buildColorInfo() {
-    const count = (fn) => { const m = new Map(); ALL.forEach(a => { const k = fn(a); m.set(k, (m.get(k) || 0) + 1); }); return m; };
     colorInfo = {};
     // entity type: stable, alphabetical
     const ents = [...new Set(ALL.map(a => a.e))].sort((a, b) => a.localeCompare(b));
@@ -128,15 +134,24 @@
     const bins = [['1', '1 day'], ['2', '2–3 days'], ['4', '4–6 days'], ['7', '7+ days']];
     const binOf = a => { const n = a.d.length; return n <= 1 ? '1' : n <= 3 ? '2' : n <= 6 ? '4' : '7'; };
     colorInfo.duration = { classes: bins.map(([k, l], i) => ({ key: k, label: l, color: CFG.rampDuration[i] })), of: binOf };
-    // country: top 9 + other
-    const top = [...count(a => a.co)].sort((a, b) => b[1] - a[1]).slice(0, CFG.palette.length).map(x => x[0]);
-    colorInfo.country = { classes: [...top.map((v, i) => ({ key: v, label: v, color: CFG.palette[i] })), { key: '__other', label: 'Other countries', color: CFG.otherColor }], of: a => (top.includes(a.co) ? a.co : '__other') };
+    // action theme: the "main R" of an action = the highest-priority R among its themes (order of CFG.themeOrder)
+    const present = new Set(ALL.flatMap(a => a.th));
+    const known = CFG.themeOrder.filter(t => present.has(t));
+    const extra = [...present].filter(t => !CFG.themeOrder.includes(t)).sort();
+    colorInfo.theme = {
+      note: 'Actions with several themes take the colour of their highest-priority R, from Refuse down to Clean up.',
+      classes: [...known.map(t => ({ key: t, label: t, color: CFG.themeColors[t] || CFG.otherColor })),
+                ...extra.map((t, i) => ({ key: t, label: t, color: CFG.palette[i % CFG.palette.length] })),
+                { key: '__none', label: 'No theme', color: CFG.otherColor }],
+      of: a => { for (const t of CFG.themeOrder) if (a.th.includes(t)) return t; return a.th[0] || '__none'; },
+    };
     colorInfo.none = { classes: [{ key: 'all', label: 'Actions', color: CFG.singleColor }], of: () => 'all' };
     for (const m of Object.values(colorInfo)) m.map = new Map(m.classes.map(c => [c.key, c.color]));
   }
   const colorOf = a => { const m = colorInfo[S.cb]; return m.map.get(m.of(a)) || CFG.otherColor; };
   function restyle() {
     ALL.forEach(a => a._m.setStyle({ fillColor: colorOf(a) }));
+    if (!S.cl && VIS.length) layoutFlat();
     updateDots(); updateLegend();
   }
 
@@ -155,16 +170,50 @@
     }
     return true;
   }
+  const hasFilters = () => !!(S.q || S.e.size || S.th.size || S.co.size || S.rg.size || S.d.size || S.df || S.dt);
   function applyFilters(opts = {}) {
     S.rgCountries = new Set([...S.rg].map(k => k.split(' - ')[0]));
     VIS = ALL.filter(a => match(a));
-    cluster.clearLayers();
-    cluster.addLayers(VIS.map(a => a._m));
+    renderPoints();
     updateCounts(); updateLegend(); updateRegionVisibility();
-    $('#shownCount').textContent = fmtN(VIS.length);
-    $('#totalCount').textContent = 'of ' + fmtN(ALL.length) + ' actions shown';
     $('#bandCount').textContent = fmtN(VIS.length) + (VIS.length === ALL.length ? ' actions' : ' of ' + fmtN(ALL.length) + ' actions');
+    if (zoomCtl) zoomCtl.hidden = !hasFilters();
     if (!opts.noUrl) syncUrl();
+  }
+
+  /* Draw the visible actions, either clustered or one by one. */
+  function renderPoints() {
+    if (S.cl) {
+      if (map.hasLayer(flat)) map.removeLayer(flat);
+      flat.clearLayers();
+      VIS.forEach(a => a._m.setLatLng([a.la, a.lo]));
+      cluster.clearLayers();
+      cluster.addLayers(VIS.map(a => a._m));
+      if (!map.hasLayer(cluster)) map.addLayer(cluster);
+    } else {
+      if (map.hasLayer(cluster)) map.removeLayer(cluster);
+      cluster.clearLayers();
+      flat.clearLayers();
+      layoutFlat();
+      VIS.forEach(a => flat.addLayer(a._m));
+      if (!map.hasLayer(flat)) map.addLayer(flat);
+    }
+  }
+  /* Without clustering, actions that share the same coordinates would sit exactly on top of each other.
+     They are spread on a "sunflower" spiral (fixed pixel spacing, centred on the real position) so every colour stays visible. */
+  function layoutFlat() {
+    const z = map.getZoom(), groups = new Map();
+    VIS.forEach(a => { const k = a.la + ',' + a.lo; (groups.get(k) || groups.set(k, []).get(k)).push(a); });
+    const classKey = colorInfo[S.cb].of;
+    groups.forEach(list => {
+      if (list.length === 1) { list[0]._m.setLatLng([list[0].la, list[0].lo]); return; }
+      list.sort((x, y) => String(classKey(x)).localeCompare(String(classKey(y))) || x.t.localeCompare(y.t));
+      const c = map.project([list[0].la, list[0].lo], z), step = 8.2, golden = 2.399963;
+      list.forEach((a, i) => {
+        const r = step * Math.sqrt(i + 0.5), th = i * golden;
+        a._m.setLatLng(map.unproject(L.point(c.x + r * Math.cos(th), c.y + r * Math.sin(th)), z));
+      });
+    });
   }
 
   /* ------------------------------------------------------------------ sidebar UI */
@@ -245,6 +294,7 @@
   function syncControls() {
     $('#q').value = S.q;
     $('#colorBy').value = S.cb;
+    $('#clusterToggle').checked = S.cl;
     for (const id of ['e', 'th', 'co', 'rg']) for (const [v, o] of Object.entries(FACETS[id].opts)) o.input.checked = S[id].has(v);
     if (dateMode === 'chips') for (const [d, o] of Object.entries(FACETS.d.opts)) o.btn.setAttribute('aria-pressed', S.d.has(d));
     else { $('#dFrom').value = S.df; $('#dTo').value = S.dt; }
@@ -257,6 +307,7 @@
       for (const [v, o] of Object.entries(F.opts)) { const n = counts[v] || 0; o.n.textContent = fmtN(n); o.row.classList.toggle('zero', !n && !o.input.checked); }
     }
     if (dateMode === 'chips') {
+      for (const [d, o] of Object.entries(FACETS.d.opts)) o.btn.setAttribute('aria-pressed', S.d.has(d));
       const counts = {};
       for (const a of ALL) if (match(a, 'd')) for (const d of a.d) counts[d] = (counts[d] || 0) + 1;
       for (const [d, o] of Object.entries(FACETS.d.opts)) { const n = counts[d] || 0; o.small.textContent = o.label + ' · ' + fmtN(n); o.btn.classList.toggle('zero', !n); }
@@ -269,11 +320,11 @@
   }
   function updateDots() {
     const mode = colorInfo[S.cb];
-    const facetFor = { entity: 'e', country: 'co' }[S.cb];
-    for (const id of ['e', 'co']) {
+    const facetFor = { entity: 'e', theme: 'th' }[S.cb];
+    for (const id of ['e', 'th']) {
       for (const [v, o] of Object.entries(FACETS[id].opts)) {
         const show = facetFor === id; o.dot.hidden = !show;
-        if (show) o.dot.style.background = mode.map.get(S.cb === 'country' ? (mode.classes.some(c => c.key === v) ? v : '__other') : v) || CFG.otherColor;
+        if (show) o.dot.style.background = mode.map.get(v) || CFG.otherColor;
       }
     }
   }
@@ -292,8 +343,8 @@
     legendEl.style.display = '';
     const counts = new Map();
     VIS.forEach(a => { const k = info.of(a); counts.set(k, (counts.get(k) || 0) + 1); });
-    legendEl.innerHTML = '<h4>' + esc(FACET_LABEL[S.cb] || MODES[S.cb].label) + '</h4>' + info.classes
-      .filter(c => counts.get(c.key) || c.key !== '' && c.key !== '__other')
+    legendEl.innerHTML = '<h4>' + esc(FACET_LABEL[S.cb] || MODES[S.cb].label) + '</h4>' + (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + info.classes
+      .filter(c => counts.get(c.key) || (c.key !== '' && !c.key.startsWith('__')))
       .map(c => '<div class="row' + (counts.get(c.key) ? '' : ' zero') + '"><i class="dot" style="background:' + c.color + '"></i><span class="name">' + esc(c.label) + '</span><span class="n">' + fmtN(counts.get(c.key) || 0) + '</span></div>').join('');
   }
 
@@ -311,7 +362,7 @@
       '<div class="pop-box">' + ICON_CAL + '<span>' + esc(fmtDates(a.d)) + '</span></div>' +
       (PRECISION_NOTE[a.pr] ? '<div class="pop-note">' + PRECISION_NOTE[a.pr] + '</div>' : '') +
       '<a class="pop-link" target="_blank" rel="noopener" href="' + esc(safeUrl(a.u)) + '">View the action on ewwr.eu →</a>';
-    if (backFn) $('.pop-back', el).addEventListener('click', backFn);
+    if (backFn) $('.pop-back', el).addEventListener('click', ev => { L.DomEvent.stopPropagation(ev); backFn(); });
     return el;
   }
   function openDetail(a, latlng) {
@@ -327,7 +378,12 @@
       items.forEach(a => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'list-item';
         b.innerHTML = '<i class="dot" style="background:' + colorOf(a) + '"></i><span class="t">' + esc(a.t) + '</span>';
-        b.addEventListener('click', () => popup.setContent(detailEl(a, () => popup.setContent(build()))));
+        b.addEventListener('click', ev => {
+          // the clicked button is removed from the page by setContent: without stopPropagation the map would
+          // treat the click as a click on the map and close the popup straight away
+          L.DomEvent.stopPropagation(ev);
+          popup.setContent(detailEl(a, () => popup.setContent(build())));
+        });
         el.appendChild(b);
       });
       return el;
@@ -345,7 +401,7 @@
       bases[name] = L.layerGroup(b.layers.map((l, i) => L.tileLayer(l.url, { maxZoom: 19, maxNativeZoom: l.maxNativeZoom, attribution: i === 0 ? b.attr : '' })));
     }
     bases[Object.keys(bases)[0]].addTo(map);
-    L.control.layers(bases, null, { position: 'topright', collapsed: true }).addTo(map);
+    const layersCtl = L.control.layers(bases, null, { position: 'topright', collapsed: true });
     if (view) map.setView([view[0], view[1]], view[2]); else map.setView(CFG.home.center, CFG.home.zoom);
     cluster = L.markerClusterGroup({
       chunkedLoading: true, chunkInterval: 120, chunkDelay: 20, showCoverageOnHover: false, maxClusterRadius: 48,
@@ -361,12 +417,29 @@
       if (tiny || map.getZoom() >= map.getMaxZoom() - 1) openList(ms, e.latlng);
       else e.layer.zoomToBounds({ padding: [50, 50] });
     });
-    cluster.on('click', e => openDetail(e.layer._a, e.latlng));
-    map.addLayer(cluster);
+    flat = L.layerGroup();
+    initZoomResults();
+    layersCtl.addTo(map);
     initLegend();
-    window.__ewwr = { map, cluster };   // handy for debugging / custom embeds
+    window.__ewwr = { map, cluster, get flat() { return flat; } };   // handy for debugging / custom embeds
     map.on('moveend', syncUrl);
+    map.on('zoomend', () => { if (!S.cl && VIS.length) layoutFlat(); });
     new ResizeObserver(() => map.invalidateSize({ pan: false })).observe($('#map'));
+  }
+  function initZoomResults() {
+    const Ctl = L.Control.extend({
+      onAdd() {
+        const box = L.DomUtil.create('div', 'leaflet-bar zr'); box.hidden = true;
+        const a = L.DomUtil.create('a', '', box);
+        a.href = '#'; a.setAttribute('role', 'button'); a.title = 'Zoom to the filtered results'; a.setAttribute('aria-label', 'Zoom to the filtered results');
+        a.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>';
+        L.DomEvent.disableClickPropagation(box);
+        L.DomEvent.on(a, 'click', e => { L.DomEvent.preventDefault(e); zoomToResults(); });
+        zoomCtl = box;
+        return box;
+      },
+    });
+    new Ctl({ position: 'topright' }).addTo(map);
   }
   function zoomToResults() {
     if (!VIS.length) return;
@@ -406,6 +479,8 @@
     ALL.forEach(a => {
       const m = L.circleMarker([a.la, a.lo], { radius: 6.5, weight: 1.4, color: '#fff', opacity: 1, fillColor: colorOf(a), fillOpacity: 0.93 });
       m._a = a; a._m = m;
+      m.on('click', () => openDetail(a, m.getLatLng()));
+      m.bindTooltip(esc(a.t), { direction: 'top', offset: [0, -6], className: 'tip' });
     });
     buildSidebar();
     syncControls();
@@ -415,7 +490,7 @@
     if (!view) { /* default: Europe-centred world view */ }
 
     $('#q').addEventListener('input', e => { clearTimeout(boot.t); boot.t = setTimeout(() => { S.q = norm(e.target.value.trim()); applyFilters(); }, 200); });
-    $('#zoomResults').addEventListener('click', zoomToResults);
+    $('#clusterToggle').addEventListener('change', e => { S.cl = e.target.checked; closePopup(); applyFilters(); });
     $('#resetAll').addEventListener('click', () => {
       Object.assign(S, { q: '', df: '', dt: '' }); ['e', 'th', 'co', 'rg', 'd'].forEach(k => S[k].clear());
       syncControls(); applyFilters(); closePopup();
