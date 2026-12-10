@@ -26,7 +26,6 @@ button, input, select { font: inherit; color: inherit; }
   background: linear-gradient(90deg, #3E4762 0%, #6E8AA3 28%, #A5BBBB 48%, #6F9A6B 74%, #424B2E 100%);
 }
 .band h1 { margin: 0; font-size: 26px; font-weight: 300; letter-spacing: .01em; text-transform: uppercase; }
-.band h1 span { font-weight: 300; opacity: .85; text-transform: none; font-size: 18px; margin-left: 6px; }
 .band-right { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .band-count { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; white-space: nowrap; font-weight: 500; }
 .band-btn { display: inline-flex; align-items: center; gap: 7px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; white-space: nowrap; }
@@ -188,21 +187,25 @@ a.leaflet-popup-close-button { color: var(--olive); top: 6px; right: 6px; }
 /* ---------- small screens ---------- */
 @media (max-width: 760px) {
   :root { --side-w: min(88vw, 340px); }
-  .band { padding: 0 14px; }
-  .band h1 { font-size: 20px; } .band h1 span { display: none; }
   #sidebar { position: absolute; inset: 0 auto 0 0; }
   #app.collapsed #sidebar { margin-left: calc(-1 * var(--side-w)); }
-  .band-right { gap: 6px; font-size: 12px; } .band-btn { padding: 4px 8px; font-size: 11.5px; }
+}
+@media (max-width: 800px) {
+  .band { padding: 0 14px; }
+  .band h1 { font-size: 21px; white-space: nowrap; }
+  .band-right { gap: 6px; font-size: 12px; }
+  .band-count { padding: 3px 9px; }
+  .band-btn { padding: 4px 8px; font-size: 11.5px; }
 }
 @media (max-width: 560px) {
-  .band h1 { font-size: 17px; white-space: nowrap; }
   .band { padding: 0 10px; }
-  .band-right { gap: 5px; font-size: 11.5px; }
+  .band h1 { font-size: 16px; }
+  .band-right { gap: 5px; font-size: 11px; }
   .band-count { padding: 3px 7px; }
-  .band-btn { padding: 4px 7px; font-size: 10.5px; gap: 5px; } .band-btn svg { width: 13px; height: 13px; }
-}
-@media (max-width: 480px) {
-  .band-btn #shareLbl { display: none; } .band-btn.done #shareLbl { display: inline; }
+  .band-btn { padding: 5px 7px; }
+  .band-btn svg { width: 14px; height: 14px; }
+  .band-btn #shareLbl { display: none; }
+  .band-btn.done { background: #fff; color: var(--olive); }
 }
 @media print { .toggle, #sidebar { display: none; } }
 

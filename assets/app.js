@@ -87,7 +87,7 @@
 
   /* ------------------------------------------------------------------ state */
   const S = { q: '', e: new Set(), th: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity', cl: true };
-  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, legendOpen = !matchMedia('(max-width: 560px)').matches, dateMode = 'chips', colorInfo = {}, dateList = [];
+  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, legendOpen = true, dateMode = 'chips', colorInfo = {}, dateList = [];
   let popup = null;
   const FACETS = {};            // facet id -> {values:[...], opts:{value:{row,n,input,dot}}, get:a=>[...]}
 
