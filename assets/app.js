@@ -87,7 +87,7 @@
 
   /* ------------------------------------------------------------------ state */
   const S = { q: '', e: new Set(), th: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity', cl: true };
-  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, dateMode = 'chips', colorInfo = {}, dateList = [];
+  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, legendOpen = !matchMedia('(max-width: 560px)').matches, dateMode = 'chips', colorInfo = {}, dateList = [];
   let popup = null;
   const FACETS = {};            // facet id -> {values:[...], opts:{value:{row,n,input,dot}}, get:a=>[...]}
 
@@ -266,7 +266,7 @@
     // colour select
     const sel = $('#colorBy');
     Object.entries(MODES).forEach(([k, m]) => sel.add(new Option(m.label, k)));
-    sel.addEventListener('change', () => { S.cb = sel.value; restyle(); syncUrl(); });
+    sel.addEventListener('change', () => { S.cb = sel.value; legendOpen = true; restyle(); syncUrl(); });
     // collapsible facets
     $$('.facet-h').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('closed')));
   }
@@ -333,7 +333,13 @@
   /* ------------------------------------------------------------------ legend (map control) */
   function initLegend() {
     const Legend = L.Control.extend({
-      onAdd() { legendEl = L.DomUtil.create('div', 'legend'); L.DomEvent.disableClickPropagation(legendEl); L.DomEvent.disableScrollPropagation(legendEl); return legendEl; },
+      onAdd() {
+        legendEl = L.DomUtil.create('div', 'legend'); L.DomEvent.disableClickPropagation(legendEl); L.DomEvent.disableScrollPropagation(legendEl);
+        const toggle = () => { legendOpen = !legendOpen; legendEl.classList.toggle('closed', !legendOpen); const h = legendEl.querySelector('.lg-h'); if (h) h.setAttribute('aria-expanded', String(legendOpen)); };
+        legendEl.addEventListener('click', e => { if (e.target.closest('.lg-h')) toggle(); });
+        legendEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.lg-h')) { e.preventDefault(); toggle(); } });
+        return legendEl;
+      },
     });
     new Legend({ position: 'bottomright' }).addTo(map);
   }
@@ -344,9 +350,11 @@
     legendEl.style.display = '';
     const counts = new Map();
     VIS.forEach(a => { const k = info.of(a); counts.set(k, (counts.get(k) || 0) + 1); });
-    legendEl.innerHTML = '<h4>' + esc(FACET_LABEL[S.cb] || MODES[S.cb].label) + '</h4>' + (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + info.classes
+    legendEl.classList.toggle('closed', !legendOpen);
+    legendEl.innerHTML = '<div class="lg-h" role="button" tabindex="0" aria-expanded="' + legendOpen + '" title="Show / hide the legend"><h4>' + esc(FACET_LABEL[S.cb] || MODES[S.cb].label) + '</h4><span class="caret"></span></div>'
+      + '<div class="lg-b">' + (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + info.classes
       .filter(c => counts.get(c.key) || (c.key !== '' && !c.key.startsWith('__')))
-      .map(c => '<div class="row' + (counts.get(c.key) ? '' : ' zero') + '"><i class="dot" style="background:' + c.color + '"></i><span class="name">' + esc(c.label) + '</span><span class="n">' + fmtN(counts.get(c.key) || 0) + '</span></div>').join('');
+      .map(c => '<div class="row' + (counts.get(c.key) ? '' : ' zero') + '"><i class="dot" style="background:' + c.color + '"></i><span class="name">' + esc(c.label) + '</span><span class="n">' + fmtN(counts.get(c.key) || 0) + '</span></div>').join('') + '</div>';
   }
 
   /* ------------------------------------------------------------------ popups */
@@ -498,11 +506,11 @@
       syncControls(); applyFilters(); closePopup();
     });
     $('#shareView').addEventListener('click', async e => {
-      const b = $('#shareLbl'), old = 'Copy link to this view';
+      const b = $('#shareLbl'), old = 'Share this view', btn = $('#shareView');
       syncUrl(); await new Promise(r => setTimeout(r, 300));
-      try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied ✓'; }
+      try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied ✓'; btn.classList.add('done'); }
       catch { window.prompt('Copy this link:', location.href); }
-      setTimeout(() => (b.textContent = old), 1800);
+      setTimeout(() => { b.textContent = old; btn.classList.remove('done'); }, 1800);
     });
     addEventListener('hashchange', () => {
       const v = stateFromHash(); syncControls(); applyFilters({ noUrl: true }); restyle();
