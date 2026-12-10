@@ -14,7 +14,11 @@
 <body>
   <header class="band" id="band">
     <h1>Explore actions <span>· Interactive map</span></h1>
-    <div class="band-count" id="bandCount" aria-live="polite"></div>
+    <div class="band-right">
+      <span class="viewing">You are viewing</span>
+      <span class="band-count" id="bandCount" aria-live="polite"></span>
+      <button type="button" class="band-btn" id="shareView">Copy link to this view</button>
+    </div>
   </header>
 
   <div id="app" class="collapsed-init">
@@ -32,12 +36,7 @@
         <p class="hint">Search by action <strong>title</strong>, <strong>city</strong> or <strong>address</strong>.</p>
 
         <div class="summary">
-          <div class="summary-num"><strong id="shownCount">–</strong> <span id="totalCount"></span></div>
-          <div class="summary-actions">
-            <button type="button" class="btn-line" id="zoomResults">Zoom to results</button>
-            <button type="button" class="btn-line" id="shareView">Copy link to this view</button>
-            <button type="button" class="btn-line" id="resetAll">Reset filters</button>
-          </div>
+          <button type="button" class="btn-line" id="resetAll">Reset filters</button>
         </div>
 
         <section class="facet" data-facet="settings">
@@ -46,6 +45,8 @@
             <label class="field-label" for="colorBy">Colour points by</label>
             <select id="colorBy"></select>
             <p class="hint small">The colour setting is kept while you filter.</p>
+            <label class="opt opt-cluster"><input type="checkbox" id="clusterToggle" checked><span class="name">Group nearby points into clusters</span></label>
+            <p class="hint small">Switch it off to see every action as its own point. Actions placed at the same spot are spread out in a small flower, so each colour is visible.</p>
           </div>
         </section>
 
