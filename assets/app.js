@@ -1,4 +1,13 @@
-/* EWWR actions map – static front-end (Leaflet + markercluster). Data: data/data.json (built by scripts/build_data.py) */
+/* EWWR actions map – static front-end (Leaflet + markercluster, no build step, no API keys).
+ *
+ * Data: data/data.json, built by scripts/build_data.py. Each action has:
+ *   i id · t title · e entity type · th [action themes] · ws [waste streams, optional] · co country · rg region · ci city
+ *   ad address line · d [ISO dates] · u link to the action page · la/lo coordinates · pr precision (address|street|city|region|country)
+ *
+ * Where to change things:
+ *   CFG     colours, base maps, start view      MODES   the ways of colouring the points
+ *   FILTER_IDS + buildSidebar()  the filters in the left column (a new filter also needs its <section> in index.html)
+ */
 (() => {
   'use strict';
 
@@ -86,7 +95,9 @@
   };
 
   /* ------------------------------------------------------------------ state */
-  const S = { q: '', e: new Set(), th: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity', cl: true };
+  /* Facets that work as lists of checkboxes (id -> state key). 'ws' (waste streams) only appears when the data contains it. */
+  const FILTER_IDS = ['e', 'th', 'ws', 'co', 'rg'];
+  const S = { q: '', e: new Set(), th: new Set(), ws: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity', cl: true, rgCountries: new Set() };
   let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, legendOpen = true, dateMode = 'chips', colorInfo = {}, dateList = [];
   let popup = null;
   const FACETS = {};            // facet id -> {values:[...], opts:{value:{row,n,input,dot}}, get:a=>[...]}
@@ -97,7 +108,7 @@
   function stateFromHash() {
     const p = readHash();
     S.q = p.get('q') || '';
-    S.e = setList(p, 'e'); S.th = setList(p, 'th'); S.co = setList(p, 'co'); S.rg = setList(p, 'rg'); S.d = setList(p, 'd');
+    FILTER_IDS.concat('d').forEach(k => { S[k] = setList(p, k); });
     S.df = p.get('df') || ''; S.dt = p.get('dt') || '';
     S.cb = MODES[p.get('cb')] ? p.get('cb') : 'entity';
     S.cl = p.get('cl') !== '0';
@@ -110,7 +121,7 @@
     urlTimer = setTimeout(() => {
       const p = new URLSearchParams();
       if (S.q) p.set('q', S.q);
-      for (const k of ['e', 'th', 'co', 'rg', 'd']) if (S[k].size) p.set(k, [...S[k]].join('|'));
+      for (const k of FILTER_IDS.concat('d')) if (S[k].size) p.set(k, [...S[k]].join('|'));
       if (S.df) p.set('df', S.df); if (S.dt) p.set('dt', S.dt);
       if (S.cb !== 'entity') p.set('cb', S.cb);
       if (!S.cl) p.set('cl', '0');
@@ -160,6 +171,7 @@
     if (skip !== 'q' && S.q && !a._s.includes(S.q)) return false;
     if (skip !== 'e' && S.e.size && !S.e.has(a.e)) return false;
     if (skip !== 'th' && S.th.size && !a.th.some(t => S.th.has(t))) return false;
+    if (skip !== 'ws' && S.ws.size && !a.ws.some(t => S.ws.has(t))) return false;
     if (skip !== 'co' && S.co.size && !S.co.has(a.co)) return false;
     if (skip !== 'rg' && S.rg.size) {
       if (S.rgCountries.has(a.co) && !S.rg.has(a.co + ' - ' + a.rg)) return false;
@@ -170,7 +182,7 @@
     }
     return true;
   }
-  const hasFilters = () => !!(S.q || S.e.size || S.th.size || S.co.size || S.rg.size || S.d.size || S.df || S.dt);
+  const hasFilters = () => !!(S.q || S.df || S.dt || FILTER_IDS.concat('d').some(k => S[k].size));
   function applyFilters(opts = {}) {
     S.rgCountries = new Set([...S.rg].map(k => k.split(' - ')[0]));
     VIS = ALL.filter(a => match(a));
@@ -247,6 +259,9 @@
     const ths = [...new Set(ALL.flatMap(a => a.th))];
     ths.sort((a, b) => { const ia = CFG.themeOrder.indexOf(a), ib = CFG.themeOrder.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); });
     buildFacet('th', ths, a => a.th);
+    // waste streams (optional column of the export): the facet stays hidden when no action has any
+    const wss = [...new Set(ALL.flatMap(a => a.ws))].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+    if (wss.length) { buildFacet('ws', wss, a => a.ws); $('#facet-ws').hidden = false; }
     // countries
     buildFacet('co', [...new Set(ALL.map(a => a.co))].sort((a, b) => a.localeCompare(b)), a => [a.co]);
     // regions, grouped by country (shown only for selected countries)
@@ -268,7 +283,12 @@
     Object.entries(MODES).forEach(([k, m]) => sel.add(new Option(m.label, k)));
     sel.addEventListener('change', () => { S.cb = sel.value; legendOpen = true; restyle(); syncUrl(); });
     // collapsible facets
-    $$('.facet-h').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('closed')));
+    $$('.facet-h').forEach(h => {
+      const box = h.parentElement, toggle = () => { box.classList.toggle('closed'); h.setAttribute('aria-expanded', String(!box.classList.contains('closed'))); };
+      h.setAttribute('role', 'button'); h.tabIndex = 0; h.setAttribute('aria-expanded', 'true');
+      h.addEventListener('click', toggle);
+      h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    });
   }
   function buildDates() {
     dateList = [...new Set(ALL.flatMap(a => a.d))].sort();
@@ -296,14 +316,15 @@
     $('#q').value = S.q;
     $('#colorBy').value = S.cb;
     $('#clusterToggle').checked = S.cl;
-    for (const id of ['e', 'th', 'co', 'rg']) for (const [v, o] of Object.entries(FACETS[id].opts)) o.input.checked = S[id].has(v);
+    for (const id of FILTER_IDS) if (FACETS[id]) for (const [v, o] of Object.entries(FACETS[id].opts)) o.input.checked = S[id].has(v);
     if (dateMode === 'chips') for (const [d, o] of Object.entries(FACETS.d.opts)) o.btn.setAttribute('aria-pressed', S.d.has(d));
     else { $('#dFrom').value = S.df; $('#dTo').value = S.dt; }
     updateDots();
   }
   function updateCounts() {
-    for (const id of ['e', 'th', 'co', 'rg']) {
+    for (const id of FILTER_IDS) {
       const F = FACETS[id], counts = {};
+      if (!F) continue;
       for (const a of ALL) if (match(a, id)) for (const v of F.get(a)) counts[v] = (counts[v] || 0) + 1;
       for (const [v, o] of Object.entries(F.opts)) { const n = counts[v] || 0; o.n.textContent = fmtN(n); o.row.classList.toggle('zero', !n && !o.input.checked); }
     }
@@ -367,6 +388,7 @@
       '<div class="pop-ent"><i class="dot" style="background:' + entColor + '"></i>' + esc(a.e) + '</div>' +
       '<h3 class="pop-title">' + esc(a.t) + '</h3>' +
       (a.th.length ? '<div class="pop-themes"><b>Action theme:</b> ' + a.th.map(esc).join(', ') + '</div>' : '') +
+      (a.ws.length ? '<div class="pop-themes"><b>Waste streams:</b> ' + a.ws.map(esc).join(', ') + '</div>' : '') +
       '<div class="pop-box">' + ICON_PIN + '<span>' + esc(loc) + '</span></div>' +
       '<div class="pop-box">' + ICON_CAL + '<span>' + esc(fmtDates(a.d)) + '</span></div>' +
       (PRECISION_NOTE[a.pr] ? '<div class="pop-note">' + PRECISION_NOTE[a.pr] + '</div>' : '') +
@@ -450,9 +472,18 @@
     });
     new Ctl({ position: 'topright' }).addTo(map);
   }
+  /* Fit the map to the filtered actions. The controls that float over the map (the "Filters" button on the left,
+     zoom buttons on the right, the open legend at the bottom) are taken into account, so no point ends up hidden under them. */
   function zoomToResults() {
     if (!VIS.length) return;
-    map.fitBounds(L.latLngBounds(VIS.map(a => [a.la, a.lo])), { padding: [50, 50], maxZoom: 13 });
+    const size = map.getSize(), narrow = size.x < 600;
+    const legendH = legendEl && legendEl.style.display !== 'none' && !legendEl.classList.contains('closed') ? legendEl.offsetHeight : 28;
+    const cap = (v, max) => Math.max(0, Math.min(v, max));
+    map.fitBounds(L.latLngBounds(VIS.map(a => [a.la, a.lo])), {
+      paddingTopLeft: L.point(cap(narrow ? 24 : 40, size.x / 4), cap(narrow ? 64 : 40, size.y / 4)),
+      paddingBottomRight: L.point(cap(64, size.x / 4), cap((narrow ? legendH : 0) + 36, size.y / 3)),
+      maxZoom: 13,
+    });
   }
 
   /* ------------------------------------------------------------------ boot */
@@ -472,15 +503,32 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       data = await r.json();
     } catch (err) {
-      const box = $('#error'); box.hidden = false; $('#loading').hidden = true;
-      box.innerHTML = location.protocol === 'file:'
+      showError(location.protocol === 'file:'
         ? 'The data file cannot be loaded when the page is opened directly from disk.<br>Open it through a web server (for example GitHub Pages, or <code>python3 -m http.server</code> in this folder).'
-        : 'The actions data could not be loaded (' + esc(err.message) + ').';
+        : 'The actions data could not be loaded (' + esc(err.message) + ').');
       return;
     }
+    try {
+      start(data);
+    } catch (err) {          // never leave the visitor in front of an endless "Loading …"
+      console.error(err);
+      showError('Something went wrong while building the map (' + esc(err.message) + '). Please reload the page.');
+    }
+  }
+  function showError(html) {
+    const box = $('#error'); box.hidden = false; box.innerHTML = html; $('#loading').hidden = true;
+  }
+
+  function start(data) {
     META = data.meta || {};
-    ALL = data.actions;
-    ALL.forEach(a => { a._s = norm([a.t, a.ci, a.ad, a.co, a.rg].join(' ')); a.d = a.d || []; a.th = a.th || []; });
+    // tidy the data once, so the rest of the code can rely on it: valid coordinates, no missing lists, sorted unique dates
+    ALL = (data.actions || []).filter(a => Number.isFinite(a.la) && Number.isFinite(a.lo));
+    ALL.forEach(a => {
+      a.e = a.e || 'Not specified'; a.co = a.co || 'Not specified'; a.t = a.t || '(untitled action)';
+      a.th = a.th || []; a.ws = a.ws || []; a.d = [...new Set(a.d || [])].sort();
+      a._s = norm([a.t, a.ci, a.ad, a.co, a.rg].join(' '));     // text searched by the search box
+    });
+    if (!ALL.length) { showError('There are no actions to show yet.'); return; }
 
     const view = stateFromHash();
     initMap(view);
@@ -496,22 +544,26 @@
     updateRegionVisibility();
     applyFilters({ noUrl: true });
     restyle();
-    if (!view) { /* default: Europe-centred world view */ }
 
-    $('#q').addEventListener('input', e => { clearTimeout(boot.t); boot.t = setTimeout(() => { S.q = norm(e.target.value.trim()); applyFilters(); }, 200); });
-    const sideScroll = $('.side-scroll'); sideScroll.addEventListener('scroll', () => $('.reset-bar').classList.toggle('scrolled', sideScroll.scrollTop > 4), { passive: true });
+    // search box: wait for a pause in typing before filtering
+    let searchTimer;
+    $('#q').addEventListener('input', e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { S.q = norm(e.target.value.trim()); applyFilters(); }, 200); });
+    // the "Reset filters" bar gets a shadow while the filters scroll underneath it
+    const sideScroll = $('.side-scroll');
+    sideScroll.addEventListener('scroll', () => $('.reset-bar').classList.toggle('scrolled', sideScroll.scrollTop > 4), { passive: true });
     $('#clusterToggle').addEventListener('change', e => { S.cl = e.target.checked; closePopup(); applyFilters(); });
     $('#resetAll').addEventListener('click', () => {
-      Object.assign(S, { q: '', df: '', dt: '' }); ['e', 'th', 'co', 'rg', 'd'].forEach(k => S[k].clear());
+      Object.assign(S, { q: '', df: '', dt: '' }); FILTER_IDS.concat('d').forEach(k => S[k].clear());
       syncControls(); applyFilters(); closePopup();
     });
-    $('#shareView').addEventListener('click', async e => {
-      const b = $('#shareLbl'), old = 'Share this view', btn = $('#shareView');
-      syncUrl(); await new Promise(r => setTimeout(r, 300));
-      try { await navigator.clipboard.writeText(location.href); b.textContent = 'Link copied ✓'; btn.classList.add('done'); }
-      catch { window.prompt('Copy this link:', location.href); }
-      setTimeout(() => { b.textContent = old; btn.classList.remove('done'); }, 1800);
+    $('#shareView').addEventListener('click', async () => {
+      const lbl = $('#shareLbl'), btn = $('#shareView'), old = 'Share this view';
+      syncUrl(); await new Promise(r => setTimeout(r, 300));     // let the address bar catch up with the current view
+      try { await navigator.clipboard.writeText(location.href); lbl.textContent = 'Link copied ✓'; btn.classList.add('done'); }
+      catch { window.prompt('Copy this link:', location.href); }  // clipboard blocked (e.g. inside some iframes)
+      setTimeout(() => { lbl.textContent = old; btn.classList.remove('done'); }, 1800);
     });
+    // back/forward buttons or a pasted link with a different hash
     addEventListener('hashchange', () => {
       const v = stateFromHash(); syncControls(); applyFilters({ noUrl: true }); restyle();
       if (v) map.setView([v[0], v[1]], v[2]);
@@ -521,7 +573,8 @@
     const pr = META.precision || {}, approx = (pr.city || 0) + (pr.region || 0) + (pr.country || 0), parts = [];
     if (META.generated) parts.push('Data updated ' + esc(META.generated) + '.');
     if (META.pending) parts.push('Preview: the coordinates of ' + fmtN(META.pending) + ' actions are still being calculated and will appear after the next data update.');
-    if (META.total_rows && META.total_rows - (META.pending || 0) > ALL.length) parts.push(fmtN(META.total_rows - (META.pending || 0) - ALL.length) + ' registered actions are not on the map because their address could not be located.');
+    const notOnMap = (META.total_rows || 0) - (META.pending || 0) - ALL.length;
+    if (notOnMap > 0) parts.push(fmtN(notOnMap) + ' registered actions are not on the map because their address could not be located.');
     if (approx) parts.push(fmtN(approx) + ' actions are placed at the centre of their city (or region) because the exact address could not be matched; their popup says so.');
     $('#foot').innerHTML = parts.join(' ');
     $('#loading').hidden = true;

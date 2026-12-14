@@ -26,7 +26,9 @@ button, input, select { font: inherit; color: inherit; }
   background: linear-gradient(90deg, #3E4762 0%, #6E8AA3 28%, #A5BBBB 48%, #6F9A6B 74%, #424B2E 100%);
 }
 .band h1 { margin: 0; font-size: 26px; font-weight: 300; letter-spacing: .01em; text-transform: uppercase; }
-.band-right { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.band-right { display: flex; align-items: center; gap: 10px; font-size: 14px; white-space: nowrap; flex-shrink: 0; }
+.band h1 { white-space: nowrap; }
+.viewing { opacity: .92; }
 .band-count { background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; white-space: nowrap; font-weight: 500; }
 .band-btn { display: inline-flex; align-items: center; gap: 7px; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.7); padding: 4px 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; white-space: nowrap; }
 .band-btn:hover { background: #fff; color: var(--olive); }
@@ -57,6 +59,9 @@ body.embed .band h1 { display: none; }
 .toggle-label { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
 #app:not(.collapsed) .toggle-label { display: none; }
 #app:not(.collapsed) .toggle { padding: 0 8px; }
+
+/* keyboard focus: visible on the interactive headers and links */
+.facet-h:focus-visible, .lg-h:focus-visible, .reset-link:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
 
 /* ---------- search ---------- */
 .search { position: relative; }
@@ -191,6 +196,7 @@ a.leaflet-popup-close-button { color: var(--olive); top: 6px; right: 6px; }
   #app.collapsed #sidebar { margin-left: calc(-1 * var(--side-w)); }
 }
 @media (max-width: 800px) {
+  .viewing { display: none; }
   .band { padding: 0 14px; }
   .band h1 { font-size: 21px; white-space: nowrap; }
   .band-right { gap: 6px; font-size: 12px; }
