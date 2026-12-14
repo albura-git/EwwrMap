@@ -32,7 +32,7 @@ Versione online: <https://albura-git.github.io/EwwrMap>
    | Colonna | Obbligatoria | Note |
    |---|---|---|
    | `Title`, `Entity types`, `Action themes`, `Countries and Regions`, `City`, `Street`, `Number`, `Action dates`, `Permalink`, `id` | sì | valori multipli separati da `\|`; date `gg/mm/aa`; paese e regione come «Italy - Piemonte» |
-   | `Waste streams` | no | da 0 a 15 valori separati da `\|`; se la colonna non c'è, il filtro semplicemente non compare |
+   | `Waste streams` (oppure `Impact Areas`, come si chiama ora nell'export del sito) | no | più valori separati da `\|`; se la colonna non c'è, il filtro semplicemente non compare |
 
    I nomi delle intestazioni non distinguono maiuscole/minuscole. Se manca una colonna obbligatoria, l'automazione
    si ferma con un messaggio che elenca le colonne trovate.
