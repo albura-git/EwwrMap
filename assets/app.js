@@ -36,7 +36,18 @@
       'Refuse': '#C0392B', 'Rethink': '#E0661E', 'Reduce': '#E3B31E', 'Reuse': '#8CBF3F', 'Repair': '#2E8B3E',
       'Refurbish': '#1FA3A3', 'Remanufacture': '#2F7DB8', 'Repurpose': '#3E4762', 'Recycle': '#7A5CB0', 'Rot': '#8C6D3F', 'Clean up': '#C2457F',
     },
+    /* Colour of each waste stream (names as in the export). A stream not listed here gets a colour from CFG.palette. */
+    wasteColors: {
+      'Food waste': '#8CBF3F', 'Garden waste': '#2E8B3E', 'Paper': '#8C6D3F', 'Plastic': '#2F7DB8', 'Packaging waste': '#1FA3A3',
+      'Glass': '#7CC8E8', 'Textiles and Footwear': '#7A5CB0', 'Electrical and electronic equipment': '#E0661E', 'Batteries': '#E3B31E',
+      'Hazardous waste': '#C0392B', 'Furniture and bulky waste': '#A0446E', 'Toys and Leisure': '#E87AA7',
+      'Hygiene & personal care': '#3E4762', 'Construction and demolition waste': '#5E6B73', 'Residual waste': '#2B2B2B',
+    },
+    /* An action with several waste streams takes the colour of ONE of them: by default the least common one among the
+       actions (so minority streams stay visible), "Other" always last. Names listed here win over that rule, in this order. */
+    wastePriority: [],
     otherColor: '#9AA19A',
+    noDataColor: '#D3D8D3',
     singleColor: '#418236',
     rampDates: ['#3E4762', '#2A9DB8', '#6BAA3F', '#E3B31E', '#D4552B'],
     rampDuration: ['#CFE3A8', '#8DBF5A', '#418236', '#27481F'],
@@ -46,11 +57,12 @@
   const MODES = {
     entity:   { label: 'Entity type' },
     theme:    { label: 'Action theme (R)' },
+    ws:       { label: 'Waste streams' },          // offered only when the data has waste streams
     start:    { label: 'Date (first day of the action)' },
     duration: { label: 'Duration of the action' },
     none:     { label: 'Single colour' },
   };
-  const FACET_LABEL = { entity: 'Entity type', theme: 'Action theme (R)', start: 'First day', duration: 'Duration' };
+  const FACET_LABEL = { entity: 'Entity type', theme: 'Action theme (R)', ws: 'Waste streams', start: 'First day', duration: 'Duration' };
 
   /* ------------------------------------------------------------------ helpers */
   const $ = (s, r = document) => r.querySelector(s);
@@ -156,11 +168,32 @@
                 { key: '__none', label: 'No theme', color: CFG.otherColor }],
       of: a => { for (const t of CFG.themeOrder) if (a.th.includes(t)) return t; return a.th[0] || '__none'; },
     };
+    // waste streams (optional): see CFG.wastePriority. While a waste-stream filter is on, the selected streams win,
+    // so "Textiles + Glass" shows which action is which.
+    const wsFreq = new Map();
+    ALL.forEach(a => a.ws.forEach(w => wsFreq.set(w, (wsFreq.get(w) || 0) + 1)));
+    if (wsFreq.size) {
+      const names = [...wsFreq.keys()].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+      const rank = w => (w === 'Other' ? 1e9 : CFG.wastePriority.includes(w) ? CFG.wastePriority.indexOf(w) - 1e6 : wsFreq.get(w));
+      const unknown = names.filter(w => w !== 'Other' && !CFG.wasteColors[w]);
+      colorInfo.ws = {
+        note: 'Actions with several waste streams take the colour of the least common one (or of the one you select in the filter).',
+        classes: [...names.map(w => ({ key: w, label: w, color: w === 'Other' ? CFG.otherColor : CFG.wasteColors[w] || CFG.palette[unknown.indexOf(w) % CFG.palette.length] })),
+                  { key: '__none', label: 'Not specified', color: CFG.noDataColor }],
+        of: a => {
+          if (!a.ws.length) return '__none';
+          const picked = S.ws.size ? a.ws.filter(w => S.ws.has(w)) : [];
+          return (picked.length ? picked : a.ws).reduce((best, w) => (rank(w) < rank(best) || (rank(w) === rank(best) && w < best) ? w : best));
+        },
+      };
+    }
     colorInfo.none = { classes: [{ key: 'all', label: 'Actions', color: CFG.singleColor }], of: () => 'all' };
     for (const m of Object.values(colorInfo)) m.map = new Map(m.classes.map(c => [c.key, c.color]));
   }
-  const colorOf = a => { const m = colorInfo[S.cb]; return m.map.get(m.of(a)) || CFG.otherColor; };
+  const curMode = () => colorInfo[S.cb] || colorInfo.entity;     // falls back when a link asks for a mode the data cannot offer
+  const colorOf = a => { const m = curMode(); return m.map.get(m.of(a)) || CFG.otherColor; };
   function restyle() {
+    if (!colorInfo[S.cb]) S.cb = 'entity';
     ALL.forEach(a => a._m.setStyle({ fillColor: colorOf(a) }));
     if (!S.cl && VIS.length) layoutFlat();
     updateDots(); updateLegend();
@@ -186,6 +219,7 @@
   function applyFilters(opts = {}) {
     S.rgCountries = new Set([...S.rg].map(k => k.split(' - ')[0]));
     VIS = ALL.filter(a => match(a));
+    if (S.cb === 'ws') ALL.forEach(a => a._m.setStyle({ fillColor: colorOf(a) }));   // the colour depends on the selected waste streams
     renderPoints();
     updateCounts(); updateLegend(); updateRegionVisibility();
     $('#bandCount').textContent = fmtN(VIS.length) + (VIS.length === ALL.length ? ' actions' : ' of ' + fmtN(ALL.length) + ' actions');
@@ -217,7 +251,7 @@
   function layoutFlat() {
     const z = map.getZoom(), groups = new Map();
     VIS.forEach(a => { const k = a.la + ',' + a.lo; (groups.get(k) || groups.set(k, []).get(k)).push(a); });
-    const classKey = colorInfo[S.cb].of;
+    const classKey = curMode().of;
     groups.forEach(list => {
       if (list.length === 1) { list[0]._m.setLatLng([list[0].la, list[0].lo]); return; }
       list.sort((x, y) => String(classKey(x)).localeCompare(String(classKey(y))) || x.t.localeCompare(y.t));
@@ -280,7 +314,7 @@
     buildDates();
     // colour select
     const sel = $('#colorBy');
-    Object.entries(MODES).forEach(([k, m]) => sel.add(new Option(m.label, k)));
+    Object.entries(MODES).filter(([k]) => colorInfo[k]).forEach(([k, m]) => sel.add(new Option(m.label, k)));
     sel.addEventListener('change', () => { S.cb = sel.value; legendOpen = true; restyle(); syncUrl(); });
     // collapsible facets
     $$('.facet-h').forEach(h => {
@@ -314,7 +348,7 @@
   }
   function syncControls() {
     $('#q').value = S.q;
-    $('#colorBy').value = S.cb;
+    $('#colorBy').value = colorInfo[S.cb] ? S.cb : 'entity';
     $('#clusterToggle').checked = S.cl;
     for (const id of FILTER_IDS) if (FACETS[id]) for (const [v, o] of Object.entries(FACETS[id].opts)) o.input.checked = S[id].has(v);
     if (dateMode === 'chips') for (const [d, o] of Object.entries(FACETS.d.opts)) o.btn.setAttribute('aria-pressed', S.d.has(d));
@@ -341,9 +375,10 @@
     $('#facet-rg').hidden = !any;
   }
   function updateDots() {
-    const mode = colorInfo[S.cb];
-    const facetFor = { entity: 'e', theme: 'th' }[S.cb];
-    for (const id of ['e', 'th']) {
+    const mode = curMode();
+    const facetFor = { entity: 'e', theme: 'th', ws: 'ws' }[S.cb];
+    for (const id of ['e', 'th', 'ws']) {
+      if (!FACETS[id]) continue;
       for (const [v, o] of Object.entries(FACETS[id].opts)) {
         const show = facetFor === id; o.dot.hidden = !show;
         if (show) o.dot.style.background = mode.map.get(v) || CFG.otherColor;
@@ -366,7 +401,7 @@
   }
   function updateLegend() {
     if (!legendEl) return;
-    const info = colorInfo[S.cb];
+    const info = curMode();
     if (S.cb === 'none') { legendEl.style.display = 'none'; return; }
     legendEl.style.display = '';
     const counts = new Map();
@@ -533,6 +568,7 @@
     const view = stateFromHash();
     initMap(view);
     buildColorInfo();
+    if (!colorInfo[S.cb]) S.cb = 'entity';      // e.g. a shared link asks for waste streams but this export has none
     ALL.forEach(a => {
       const m = L.circleMarker([a.la, a.lo], { radius: 6.5, weight: 1.4, color: '#fff', opacity: 1, fillColor: colorOf(a), fillOpacity: 0.93 });
       m._a = a; a._m = m;
