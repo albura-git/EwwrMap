@@ -13,9 +13,10 @@ Versione online: <https://albura-git.github.io/EwwrMap>
 - **Pannello a sinistra**, aperto all'avvio e chiudibile (su mobile parte chiuso), con ricerca (titolo, città, indirizzo)
   e filtri per tipo di entità, tema (R), **Waste streams** (compare solo se nei dati), data, paese e regione.
   I conteggi si aggiornano a ogni scelta. «Reset filters» compare in cima, fisso, solo quando c'è un filtro attivo.
-- **Pannello «Map settings»** in basso a destra, sopra l'attribuzione. Chiuso è solo il titolo; aperto contiene la scelta
-  della colorazione, l'interruttore dei cluster, la mappa di base (Light / Streets) e, se è scelta una colorazione, la sua
-  legenda (scorre da sola se è lunga). Si apre verso l'alto.
+- **Pannello «Map settings»** in basso a destra, sopra l'attribuzione, **fermo**: chiuso è solo il titolo; aperto contiene la
+  scelta della colorazione, l'interruttore dei cluster e la mappa di base (Light / Streets, sulla stessa riga). Quando è
+  scelta una colorazione, la sua **legenda** compare in un riquadro separato, più chiaro e stretto, sopra il pannello
+  (solo mentre il pannello è aperto; scorre da sola se è lunga).
 - **Colorazione dei punti**: all'avvio **colore unico** (verde). Si può cambiare in: tipo di entità, tema/R, **waste streams**
   (solo se nei dati), durata. **Regola unica**: un punto prende il colore di un valore solo se l'azione ne ha esattamente
   uno. Con **più valori** (più temi, più waste streams, giorni non consecutivi) il punto è **bianco con anello scuro**
