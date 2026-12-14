@@ -13,9 +13,12 @@ export successivo geocodifica solo gli indirizzi nuovi):
                 entro 50 km dal centro della città (--max-km), altrimenti si resta sul centro città
   3. fallback regione / paese per le righe la cui città non viene trovata
 
-Nel file pubblico finiscono SOLO le colonne in COLUMNS qui sotto (nessun dato personale).
+Nel file pubblico finiscono SOLO le colonne in COLUMNS / OPTIONAL_COLUMNS qui sotto (nessun dato personale:
+niente email, nomi dei referenti, telefoni).
+
+Colonne opzionali (es. "Waste streams"): se mancano nell'Excel la mappa funziona lo stesso, senza quel filtro.
 """
-import argparse, datetime as dt, html, json, math, os, re, sys, threading, time, urllib.parse, urllib.request
+import argparse, csv, datetime as dt, html, json, math, os, re, sys, threading, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import openpyxl
 
@@ -31,6 +34,13 @@ COLUMNS = {
     "region": "Countries and Regions", "city": "City", "street": "Street",
     "number": "Number", "dates": "Action dates", "url": "Permalink", "id": "id",
 }
+# Colonne facoltative: nome (o nomi alternativi) dell'intestazione nell'Excel. Se non ci sono, la mappa funziona senza.
+# Per aggiungere un nuovo dato: nuova voce qui + lettura in normalise() + (se serve) un filtro in assets/app.js.
+# "waste": nell'export del sito la colonna si chiama ancora "Impact Areas" (nome della tassonomia), ma contiene i
+# waste streams: per questo sono accettati entrambi i nomi. Nella mappa il filtro si chiama "Waste streams".
+OPTIONAL_COLUMNS = {
+    "waste": ("Waste streams", "Waste stream", "Impact Areas", "Impact Area"),
+}
 
 COUNTRY_CC = {
     "Italy": ["it"], "Spain": ["es"], "France": ["fr", "gf", "gp", "mq", "re", "yt", "nc", "pf", "pm", "wf", "bl", "mf", "tf"],
@@ -44,7 +54,7 @@ COUNTRY_CC = {
 # Paesi per cui il nome della regione è utile come indizio nella ricerca della città.
 REGION_HINT_COUNTRIES = {"Italy", "Spain"}
 JUNK = {"", "_", "-", "--", "---", ".", "x", "none", "null", "n/a", "na", "?"}
-UA = "EWWR-actions-map/1.0 (https://github.com/; geocoding of public EWWR action addresses)"
+UA = "EWWR-actions-map/1.0 (https://github.com/albura-git/EwwrMap; geocoding of public EWWR action addresses)"
 
 # --------------------------------------------------------------------------- pulizia
 def clean(v):
@@ -101,26 +111,49 @@ def parse_dates(s):
             except ValueError: pass
     return sorted(set(out))
 
+def head_key(h):
+    """Chiave di confronto delle intestazioni: ignora maiuscole, spazi e punteggiatura ("Waste Streams" == "waste_streams")."""
+    return re.sub(r"[^a-z0-9]", "", clean(h).lower())
+
 def read_rows(path):
-    ws = openpyxl.load_workbook(path, read_only=True, data_only=True).active
+    """Legge l'Excel e restituisce una riga (dict) per azione. Si ferma con un messaggio chiaro se mancano colonne obbligatorie."""
+    try:
+        ws = openpyxl.load_workbook(path, read_only=True, data_only=True).active
+    except Exception as e:
+        sys.exit(f"Impossibile aprire l'Excel {path}: {e}")
     rows = ws.iter_rows(values_only=True)
-    head = [clean(h) for h in next(rows)]
-    missing = [c for c in COLUMNS.values() if c not in head]
+    head = [clean(h) for h in next(rows, [])]
+    pos = {head_key(h): i for i, h in reversed(list(enumerate(head))) if h}
+    missing = [c for c in COLUMNS.values() if head_key(c) not in pos]
     if missing: sys.exit(f"Colonne mancanti nell'Excel: {missing}\nTrovate: {head}")
-    idx = {k: head.index(v) for k, v in COLUMNS.items()}
+    idx = {k: pos[head_key(v)] for k, v in COLUMNS.items()}
+    for k, names in OPTIONAL_COLUMNS.items():
+        found = next((pos[head_key(n)] for n in names if head_key(n) in pos), None)
+        print(f"Colonna facoltativa '{names[0]}' (o {', '.join(repr(n) for n in names[1:])}): " + ("trovata" if found is not None else "NON presente nell'Excel (il filtro corrispondente non comparirà)"))
+        if found is not None: idx[k] = found
     for r in rows:
         if r is None or all(c in (None, "") for c in r): continue
-        yield {k: r[i] for k, i in idx.items()}
+        yield {k: (r[i] if i < len(r) else None) for k, i in idx.items()}
+
+def split_terms(v):
+    """Celle con più valori separati da "|" (come escono dal sito) -> lista pulita e senza doppioni, nell'ordine originale."""
+    out = []
+    for t in clean(v).split("|"):
+        t = clean(t)
+        if t and t not in out: out.append(t)
+    return out
 
 def normalise(raw):
     country, region = parse_region(raw["region"])
     city, city_hint = clean_city(raw["city"])
     street = smart_case(clean(raw["street"]))
     num_geo, num_txt = clean_number(raw["number"])
-    themes = [t.strip() for t in clean(raw["themes"]).split("|") if t.strip()]
+    themes = split_terms(raw["themes"])
     url = clean(raw["url"])
+    rid = raw["id"]
+    if isinstance(rid, float) and rid.is_integer(): rid = int(rid)
     a = {
-        "i": int(raw["id"]) if str(raw["id"]).strip().isdigit() else clean(raw["id"]),
+        "i": int(rid) if str(rid).strip().isdigit() else clean(rid),
         "t": clean(raw["title"]),
         "e": clean(raw["entity"]),
         "th": themes,
@@ -129,6 +162,8 @@ def normalise(raw):
         "d": parse_dates(raw["dates"]),
         "u": url,
     }
+    waste = split_terms(raw.get("waste"))
+    if waste: a["ws"] = waste                  # facoltativo: la chiave c'è solo se l'azione ha almeno un valore
     geo = {"country": country, "region": region, "city": city, "city_hint": city_hint,
            "street": street, "number": num_geo}
     return a, geo
@@ -260,7 +295,13 @@ def main():
     passes = set(a.passes.split(","))
     deadline = time.time() + a.max_minutes * 60 if a.max_minutes else 0
 
-    items = [normalise(r) for r in read_rows(a.source)]
+    items, seen = [], set()
+    for r in read_rows(a.source):
+        act, g = normalise(r)
+        if act["i"] != "" and act["i"] in seen:          # stesso id due volte nell'export: si tiene la prima
+            print(f"  attenzione: id {act['i']} duplicato, riga ignorata"); continue
+        seen.add(act["i"]); items.append((act, g))
+    if not items: sys.exit("L'Excel non contiene azioni.")
     print(f"Righe lette: {len(items)}")
     global MAX_KM; MAX_KM = a.max_km
     gc = Geocoder(a.cache, deadline)
@@ -314,7 +355,7 @@ def main():
         if pt is None and centre: pt, prec = centre[:2], "city"
         if pt is None:
             for level in ("region", "country"):
-                v = fallback_lookup(gc, g, level) if not a.no_network or True else None
+                v = fallback_lookup(gc, g, level)
                 if isinstance(v, list): pt, prec = v[:2], level; break
         if pt is None:
             missing.append((act, g)); continue
@@ -327,15 +368,21 @@ def main():
     meta = {"generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
             "edition": max(years) if years else None, "total_rows": len(items), "on_map": len(out),
             "precision": prec_count}
+    n_ws = sum(1 for x in out if x.get("ws"))
+    if n_ws: meta["with_waste_streams"] = n_ws
     pending = sum(1 for _, g in items if g["city"] and city_key(g)[0] not in gc.cache and city_key(g)[0] + "|nohint" not in gc.cache)
     if pending: meta["pending"] = pending      # coordinate non ancora calcolate (geocoding interrotto o ancora in corso)
-    with open(a.out, "w", encoding="utf-8") as f:
+    if not out: sys.exit("Nessuna azione con coordinate: il file dati esistente non viene toccato.")
+    # scrittura "atomica": se lo script si interrompe a metà, data.json resta quello di prima (e la mappa continua a funzionare)
+    tmp = a.out + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "actions": out}, f, ensure_ascii=False, separators=(",", ":"))
-    with open(REPORT, "w", encoding="utf-8") as f:
-        f.write("id,title,country_region,city,street,number\n")
+    os.replace(tmp, a.out)
+    with open(os.path.join(os.path.dirname(os.path.abspath(a.out)), os.path.basename(REPORT)), "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, quoting=csv.QUOTE_ALL)
+        w.writerow(["id", "title", "country_region", "city", "street", "number"])
         for act, g in missing:
-            f.write(",".join('"%s"' % str(x).replace('"', "'") for x in
-                             [act["i"], act["t"], f"{g['country']} {g['region']}".strip(), g["city"], g["street"], g["number"]]) + "\n")
+            w.writerow([act["i"], act["t"], f"{g['country']} {g['region']}".strip(), g["city"], g["street"], g["number"]])
     print(json.dumps(meta, ensure_ascii=False))
     print(f"Non sulla mappa: {len(missing)} (vedi data/not-on-map.csv). Chiamate a Nominatim: {gc.calls}, errori di rete: {gc.errors}")
     if gc.errors: print("Ci sono stati errori di rete: le ricerche non riuscite verranno ritentate alla prossima esecuzione.")
