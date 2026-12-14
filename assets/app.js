@@ -43,26 +43,25 @@
       'Hazardous waste': '#C0392B', 'Furniture and bulky waste': '#A0446E', 'Toys and Leisure': '#E87AA7',
       'Hygiene & personal care': '#3E4762', 'Construction and demolition waste': '#5E6B73', 'Residual waste': '#2B2B2B',
     },
-    /* An action with several waste streams takes the colour of ONE of them: by default the least common one among the
-       actions (so minority streams stay visible), "Other" always last. Names listed here win over that rule, in this order. */
-    wastePriority: [],
     otherColor: '#9AA19A',
-    noDataColor: '#D3D8D3',
+    noDataColor: '#D3D8D3',           // actions with no value for the chosen field ("Not specified")
+    /* Actions that have SEVERAL values for the chosen field (several themes, several waste streams, separate dates...) are
+       never given the colour of one of them: they are drawn white with a dark ring, so the map cannot suggest more than it knows. */
+    multiColor: '#FFFFFF',
+    multiRing: '#2B2B2B',
     singleColor: '#418236',
-    rampDates: ['#3E4762', '#2A9DB8', '#6BAA3F', '#E3B31E', '#D4552B'],
     rampDuration: ['#CFE3A8', '#8DBF5A', '#418236', '#27481F'],
     maxDateChips: 31,
   };
   /* Colour modes offered in "Map settings". Add a new entry here to add a new way of colouring the points. */
   const MODES = {
+    none:     { label: 'Single colour' },          // the default: the map opens with every point in the same colour
     entity:   { label: 'Entity type' },
     theme:    { label: 'Action theme (R)' },
     ws:       { label: 'Waste streams' },          // offered only when the data has waste streams
-    start:    { label: 'Date (first day of the action)' },
     duration: { label: 'Duration of the action' },
-    none:     { label: 'Single colour' },
   };
-  const FACET_LABEL = { entity: 'Entity type', theme: 'Action theme (R)', ws: 'Waste streams', start: 'First day', duration: 'Duration' };
+  
 
   /* ------------------------------------------------------------------ helpers */
   const $ = (s, r = document) => r.querySelector(s);
@@ -74,17 +73,7 @@
   const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const pd = iso => new Date(iso + 'T12:00:00Z');
   const dayShort = iso => { const d = pd(iso); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; };
-  const dayLong = iso => DOW[pd(iso).getUTCDay()] + ' ' + dayShort(iso);
   const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
-  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-  const mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
-  function ramp(stops, n) {            // n colours along a multi-stop gradient
-    if (n <= 1) return [stops[0]];
-    return Array.from({ length: n }, (_, i) => {
-      const x = (i / (n - 1)) * (stops.length - 1), k = Math.min(Math.floor(x), stops.length - 2);
-      return mix(stops[k], stops[k + 1], x - k);
-    });
-  }
   function fmtDates(ds) {
     if (!ds.length) return 'Date to be confirmed';
     const days = ds.map(pd), groups = [[days[0]]];
@@ -109,8 +98,8 @@
   /* ------------------------------------------------------------------ state */
   /* Facets that work as lists of checkboxes (id -> state key). 'ws' (waste streams) only appears when the data contains it. */
   const FILTER_IDS = ['e', 'th', 'ws', 'co', 'rg'];
-  const S = { q: '', e: new Set(), th: new Set(), ws: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'entity', cl: true, rgCountries: new Set() };
-  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, legendEl, legendOpen = true, dateMode = 'chips', colorInfo = {}, dateList = [];
+  const S = { q: '', e: new Set(), th: new Set(), ws: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'none', cl: true, rgCountries: new Set() };
+  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, panelEl, legendEl, panelOpen = false, dateMode = 'chips', colorInfo = {}, dateList = [];
   let popup = null;
   const FACETS = {};            // facet id -> {values:[...], opts:{value:{row,n,input,dot}}, get:a=>[...]}
 
@@ -122,7 +111,7 @@
     S.q = p.get('q') || '';
     FILTER_IDS.concat('d').forEach(k => { S[k] = setList(p, k); });
     S.df = p.get('df') || ''; S.dt = p.get('dt') || '';
-    S.cb = MODES[p.get('cb')] ? p.get('cb') : 'entity';
+    S.cb = MODES[p.get('cb')] ? p.get('cb') : 'none';
     S.cl = p.get('cl') !== '0';
     const v = (p.get('v') || '').split(',').map(Number);
     return v.length === 3 && v.every(Number.isFinite) ? v : null;
@@ -135,7 +124,7 @@
       if (S.q) p.set('q', S.q);
       for (const k of FILTER_IDS.concat('d')) if (S[k].size) p.set(k, [...S[k]].join('|'));
       if (S.df) p.set('df', S.df); if (S.dt) p.set('dt', S.dt);
-      if (S.cb !== 'entity') p.set('cb', S.cb);
+      if (S.cb !== 'none') p.set('cb', S.cb);
       if (!S.cl) p.set('cl', '0');
       if (map) { const c = map.getCenter(); p.set('v', [c.lat.toFixed(3), c.lng.toFixed(3), map.getZoom()].join(',')); }
       const h = p.toString();
@@ -144,57 +133,66 @@
   }
 
   /* ------------------------------------------------------------------ colour modes */
+  /* Rule for every mode: a point takes the colour of the value of its action ONLY when the action has exactly one.
+     No value -> "Not specified" (light grey); several values -> white with a dark ring (MULTI). The colour never depends on
+     the filters, so it always means the same thing. Each mode lists its classes; `facet` (when set) is the filter whose
+     numbers the legend repeats, so legend and filters always show the same figures. */
+  const MULTI = '__multi', NONE = '__none';
+  const multiClass = label => ({ key: MULTI, label, color: CFG.multiColor, multi: true });
+  const isSeparate = a => {                                   // dates that are not one run of consecutive days
+    if (a._sep === undefined) a._sep = a.d.some((d, i) => i && pd(d) - pd(a.d[i - 1]) !== 864e5);
+    return a._sep;
+  };
+  const oneOrNone = (list, a) => (list.length === 1 ? list[0] : list.length ? MULTI : NONE);
   function buildColorInfo() {
     colorInfo = {};
-    // entity type: stable, alphabetical
+    // entity type: one value per action, stable alphabetical order
     const ents = [...new Set(ALL.map(a => a.e))].sort((a, b) => a.localeCompare(b));
-    colorInfo.entity = { classes: ents.map((v, i) => ({ key: v, label: v, color: CFG.palette[i % CFG.palette.length] })), of: a => a.e };
-    // first day
-    const days = [...new Set(ALL.map(a => a.d[0]).filter(Boolean))].sort();
-    const dc = ramp(CFG.rampDates, days.length);
-    colorInfo.start = { classes: [...days.map((v, i) => ({ key: v, label: dayLong(v), color: dc[i] })), { key: '', label: 'No date', color: CFG.otherColor }], of: a => a.d[0] || '' };
-    // duration
+    colorInfo.entity = { facet: 'e', classes: ents.map((v, i) => ({ key: v, label: v, color: CFG.palette[i % CFG.palette.length] })), of: a => a.e };
+    // duration = number of days of a run of consecutive days
     const bins = [['1', '1 day'], ['2', '2–3 days'], ['4', '4–6 days'], ['7', '7+ days']];
     const binOf = a => { const n = a.d.length; return n <= 1 ? '1' : n <= 3 ? '2' : n <= 6 ? '4' : '7'; };
-    colorInfo.duration = { classes: bins.map(([k, l], i) => ({ key: k, label: l, color: CFG.rampDuration[i] })), of: binOf };
-    // action theme: the "main R" of an action = the highest-priority R among its themes (order of CFG.themeOrder)
+    colorInfo.duration = {
+      note: 'White points with a dark ring are held on separate, non-consecutive days, so they have no single duration.',
+      classes: [...bins.map(([k, l], i) => ({ key: k, label: l, color: CFG.rampDuration[i] })), multiClass('Several options'), { key: '', label: 'No date', color: CFG.noDataColor }],
+      of: a => (!a.d.length ? '' : isSeparate(a) ? MULTI : binOf(a)),
+    };
+    // action theme: classes in the order of CFG.themeOrder
     const present = new Set(ALL.flatMap(a => a.th));
     const known = CFG.themeOrder.filter(t => present.has(t));
     const extra = [...present].filter(t => !CFG.themeOrder.includes(t)).sort();
     colorInfo.theme = {
-      note: 'Actions with several themes take the colour of their highest-priority R, from Refuse down to Clean up.',
+      facet: 'th',
+      note: 'White points with a dark ring have several themes. Numbers are the same as in the filters: as an action can have more than one theme, they add up to more than the points on the map.',
       classes: [...known.map(t => ({ key: t, label: t, color: CFG.themeColors[t] || CFG.otherColor })),
                 ...extra.map((t, i) => ({ key: t, label: t, color: CFG.palette[i % CFG.palette.length] })),
-                { key: '__none', label: 'No theme', color: CFG.otherColor }],
-      of: a => { for (const t of CFG.themeOrder) if (a.th.includes(t)) return t; return a.th[0] || '__none'; },
+                multiClass('Several options'), { key: NONE, label: 'No theme', color: CFG.noDataColor }],
+      of: a => oneOrNone(a.th, a),
     };
-    // waste streams (optional): see CFG.wastePriority. While a waste-stream filter is on, the selected streams win,
-    // so "Textiles + Glass" shows which action is which.
-    const wsFreq = new Map();
-    ALL.forEach(a => a.ws.forEach(w => wsFreq.set(w, (wsFreq.get(w) || 0) + 1)));
-    if (wsFreq.size) {
-      const names = [...wsFreq.keys()].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
-      const rank = w => (w === 'Other' ? 1e9 : CFG.wastePriority.includes(w) ? CFG.wastePriority.indexOf(w) - 1e6 : wsFreq.get(w));
-      const unknown = names.filter(w => w !== 'Other' && !CFG.wasteColors[w]);
+    // waste streams (optional: only when the export has them)
+    const wsNames = [...new Set(ALL.flatMap(a => a.ws))].sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
+    if (wsNames.length) {
+      const unknown = wsNames.filter(w => w !== 'Other' && !CFG.wasteColors[w]);
       colorInfo.ws = {
-        note: 'Actions with several waste streams take the colour of the least common one (or of the one you select in the filter).',
-        classes: [...names.map(w => ({ key: w, label: w, color: w === 'Other' ? CFG.otherColor : CFG.wasteColors[w] || CFG.palette[unknown.indexOf(w) % CFG.palette.length] })),
-                  { key: '__none', label: 'Not specified', color: CFG.noDataColor }],
-        of: a => {
-          if (!a.ws.length) return '__none';
-          const picked = S.ws.size ? a.ws.filter(w => S.ws.has(w)) : [];
-          return (picked.length ? picked : a.ws).reduce((best, w) => (rank(w) < rank(best) || (rank(w) === rank(best) && w < best) ? w : best));
-        },
+        facet: 'ws',
+        note: 'White points with a dark ring have several waste streams. Numbers are the same as in the filters: as an action can have more than one, they add up to more than the points on the map.',
+        classes: [...wsNames.map(w => ({ key: w, label: w, color: w === 'Other' ? CFG.otherColor : CFG.wasteColors[w] || CFG.palette[unknown.indexOf(w) % CFG.palette.length] })),
+                  multiClass('Several options'), { key: NONE, label: 'Not specified', color: CFG.noDataColor }],
+        of: a => oneOrNone(a.ws, a),
       };
     }
     colorInfo.none = { classes: [{ key: 'all', label: 'Actions', color: CFG.singleColor }], of: () => 'all' };
     for (const m of Object.values(colorInfo)) m.map = new Map(m.classes.map(c => [c.key, c.color]));
   }
-  const curMode = () => colorInfo[S.cb] || colorInfo.entity;     // falls back when a link asks for a mode the data cannot offer
+  const curMode = () => colorInfo[S.cb] || colorInfo.none;     // falls back when a link asks for a mode the data cannot offer
+  const classOf = a => { const m = curMode(); return m.of(a); };
   const colorOf = a => { const m = curMode(); return m.map.get(m.of(a)) || CFG.otherColor; };
+  /* Leaflet style of a point: coloured fill with a white edge, or (several values) white fill with a dark ring. */
+  const styleOf = a => (classOf(a) === MULTI ? { fillColor: CFG.multiColor, color: CFG.multiRing, weight: 2 } : { fillColor: colorOf(a), color: '#fff', weight: 1.4 });
+  const dotHtml = (color, multi) => '<i class="dot' + (multi ? ' multi' : '') + '"' + (multi ? '' : ' style="background:' + color + '"') + '></i>';
   function restyle() {
-    if (!colorInfo[S.cb]) S.cb = 'entity';
-    ALL.forEach(a => a._m.setStyle({ fillColor: colorOf(a) }));
+    if (!colorInfo[S.cb]) S.cb = 'none';
+    ALL.forEach(a => a._m.setStyle(styleOf(a)));
     if (!S.cl && VIS.length) layoutFlat();
     updateDots(); updateLegend();
   }
@@ -219,11 +217,13 @@
   function applyFilters(opts = {}) {
     S.rgCountries = new Set([...S.rg].map(k => k.split(' - ')[0]));
     VIS = ALL.filter(a => match(a));
-    if (S.cb === 'ws') ALL.forEach(a => a._m.setStyle({ fillColor: colorOf(a) }));   // the colour depends on the selected waste streams
     renderPoints();
     updateCounts(); updateLegend(); updateRegionVisibility();
     $('#bandCount').textContent = fmtN(VIS.length) + (VIS.length === ALL.length ? ' actions' : ' of ' + fmtN(ALL.length) + ' actions');
     if (zoomCtl) zoomCtl.hidden = !hasFilters();
+    $('#showN').textContent = fmtN(VIS.length);
+    const nf = (S.q ? 1 : 0) + FILTER_IDS.reduce((t, k) => t + S[k].size, 0) + (dateMode === 'chips' ? S.d.size : (S.df || S.dt ? 1 : 0));
+    $('.toggle-label').textContent = nf ? 'Filters · ' + nf : 'Filters';      // how many filters are on, visible even with the panel closed
     $('#resetAll').disabled = !hasFilters();
     if (!opts.noUrl) syncUrl();
   }
@@ -315,7 +315,7 @@
     // colour select
     const sel = $('#colorBy');
     Object.entries(MODES).filter(([k]) => colorInfo[k]).forEach(([k, m]) => sel.add(new Option(m.label, k)));
-    sel.addEventListener('change', () => { S.cb = sel.value; legendOpen = true; restyle(); syncUrl(); });
+    sel.addEventListener('change', () => { S.cb = sel.value; restyle(); syncUrl(); });
     // collapsible facets
     $$('.facet-h').forEach(h => {
       const box = h.parentElement, toggle = () => { box.classList.toggle('closed'); h.setAttribute('aria-expanded', String(!box.classList.contains('closed'))); };
@@ -348,18 +348,24 @@
   }
   function syncControls() {
     $('#q').value = S.q;
-    $('#colorBy').value = colorInfo[S.cb] ? S.cb : 'entity';
+    $('#colorBy').value = colorInfo[S.cb] ? S.cb : 'none';
     $('#clusterToggle').checked = S.cl;
     for (const id of FILTER_IDS) if (FACETS[id]) for (const [v, o] of Object.entries(FACETS[id].opts)) o.input.checked = S[id].has(v);
     if (dateMode === 'chips') for (const [d, o] of Object.entries(FACETS.d.opts)) o.btn.setAttribute('aria-pressed', S.d.has(d));
     else { $('#dFrom').value = S.df; $('#dTo').value = S.dt; }
     updateDots();
   }
+  /* Number of actions per value of a filter, given all the OTHER filters (this is what the filter rows show). */
+  function facetCounts(id) {
+    const counts = {};
+    for (const a of ALL) if (match(a, id)) for (const v of FACETS[id].get(a)) counts[v] = (counts[v] || 0) + 1;
+    return counts;
+  }
   function updateCounts() {
     for (const id of FILTER_IDS) {
-      const F = FACETS[id], counts = {};
+      const F = FACETS[id];
       if (!F) continue;
-      for (const a of ALL) if (match(a, id)) for (const v of F.get(a)) counts[v] = (counts[v] || 0) + 1;
+      const counts = facetCounts(id);
       for (const [v, o] of Object.entries(F.opts)) { const n = counts[v] || 0; o.n.textContent = fmtN(n); o.row.classList.toggle('zero', !n && !o.input.checked); }
     }
     if (dateMode === 'chips') {
@@ -386,31 +392,54 @@
     }
   }
 
-  /* ------------------------------------------------------------------ legend (map control) */
-  function initLegend() {
-    const Legend = L.Control.extend({
+  /* ------------------------------------------------------------------ "Map settings" panel (map control, top right) */
+  /* Closed it is just a title. Open it holds the colour choice, the cluster switch, the base map and, once a colouring is
+     chosen, its legend. It is anchored at the top, so it grows downwards and nothing moves under the pointer. */
+  function initPanel(bases) {
+    const Panel = L.Control.extend({
       onAdd() {
-        legendEl = L.DomUtil.create('div', 'legend'); L.DomEvent.disableClickPropagation(legendEl); L.DomEvent.disableScrollPropagation(legendEl);
-        const toggle = () => { legendOpen = !legendOpen; legendEl.classList.toggle('closed', !legendOpen); const h = legendEl.querySelector('.lg-h'); if (h) h.setAttribute('aria-expanded', String(legendOpen)); };
-        legendEl.addEventListener('click', e => { if (e.target.closest('.lg-h')) toggle(); });
-        legendEl.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.lg-h')) { e.preventDefault(); toggle(); } });
-        return legendEl;
+        panelEl = L.DomUtil.create('div', 'mset closed');
+        panelEl.innerHTML =
+          '<button type="button" class="ms-h" aria-expanded="false" aria-controls="msBody"><span>Map settings</span><i class="caret"></i></button>'
+          + '<div class="ms-b" id="msBody">'
+          + '<label class="field-label" for="colorBy">Colour points by</label><select id="colorBy"></select>'
+          + '<label class="opt opt-cluster"><input type="checkbox" id="clusterToggle" checked><span class="name">Group nearby points into clusters</span></label>'
+          + '<p class="hint small">Switch it off to see every action as its own point. Actions at the same spot are spread out in a small flower.</p>'
+          + '<fieldset class="ms-base"><legend>Base map</legend>' + Object.keys(bases).map((n, i) =>
+            '<label class="opt"><input type="radio" name="basemap" value="' + esc(n) + '"' + (i ? '' : ' checked') + '><span class="name">' + esc(n) + '</span></label>').join('') + '</fieldset>'
+          + '<div class="ms-legend" id="legend"></div>'
+          + '</div>';
+        legendEl = $('#legend', panelEl);
+        L.DomEvent.disableClickPropagation(panelEl); L.DomEvent.disableScrollPropagation(panelEl);
+        $('.ms-h', panelEl).addEventListener('click', () => {
+          panelOpen = !panelOpen; panelEl.classList.toggle('closed', !panelOpen);
+          $('.ms-h', panelEl).setAttribute('aria-expanded', String(panelOpen));
+        });
+        panelEl.addEventListener('change', e => {            // base map radios
+          if (e.target.name !== 'basemap') return;
+          Object.values(bases).forEach(l => map.removeLayer(l));
+          bases[e.target.value].addTo(map);
+        });
+        return panelEl;
       },
     });
-    new Legend({ position: 'bottomright' }).addTo(map);
+    new Panel({ position: 'topright' }).addTo(map);
   }
   function updateLegend() {
     if (!legendEl) return;
     const info = curMode();
-    if (S.cb === 'none') { legendEl.style.display = 'none'; return; }
-    legendEl.style.display = '';
-    const counts = new Map();
-    VIS.forEach(a => { const k = info.of(a); counts.set(k, (counts.get(k) || 0) + 1); });
-    legendEl.classList.toggle('closed', !legendOpen);
-    legendEl.innerHTML = '<div class="lg-h" role="button" tabindex="0" aria-expanded="' + legendOpen + '" title="Show / hide the legend"><h4>' + esc(FACET_LABEL[S.cb] || MODES[S.cb].label) + '</h4><span class="caret"></span></div>'
-      + '<div class="lg-b">' + (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + info.classes
-      .filter(c => counts.get(c.key) || (c.key !== '' && !c.key.startsWith('__')))
-      .map(c => '<div class="row' + (counts.get(c.key) ? '' : ' zero') + '"><i class="dot" style="background:' + c.color + '"></i><span class="name">' + esc(c.label) + '</span><span class="n">' + fmtN(counts.get(c.key) || 0) + '</span></div>').join('') + '</div>';
+    legendEl.hidden = S.cb === 'none';
+    if (S.cb === 'none') { legendEl.innerHTML = ''; return; }
+    // points on the map per class; the numbers shown for a filter-backed mode are instead the filter's own numbers
+    const pts = new Map();
+    VIS.forEach(a => { const k = info.of(a); pts.set(k, (pts.get(k) || 0) + 1); });
+    const fc = info.facet && FACETS[info.facet] ? facetCounts(info.facet) : null;
+    const special = c => c.key === MULTI || c.key === NONE || c.key === '';
+    const rows = info.classes.filter(c => (special(c) ? pts.get(c.key) : true)).map(c => {
+      const n = special(c) ? null : fc ? (fc[c.key] || 0) : (pts.get(c.key) || 0);
+      return '<div class="row' + (n === 0 ? ' zero' : '') + '">' + dotHtml(c.color, c.multi) + '<span class="name">' + esc(c.label) + '</span><span class="n">' + (n === null ? '' : fmtN(n)) + '</span></div>';
+    }).join('');
+    legendEl.innerHTML = (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + rows;
   }
 
   /* ------------------------------------------------------------------ popups */
@@ -420,7 +449,7 @@
     const loc = [a.ad, [a.rg && a.rg !== 'Other regions' ? a.rg : '', a.co].filter(Boolean).join(', ')].filter(Boolean).join(' — ');
     el.innerHTML =
       (backFn ? '<button type="button" class="pop-back">← Back to the list</button>' : '') +
-      '<div class="pop-ent"><i class="dot" style="background:' + entColor + '"></i>' + esc(a.e) + '</div>' +
+      '<div class="pop-ent">' + (S.cb === 'entity' ? '<i class="dot" style="background:' + entColor + '"></i>' : '') + esc(a.e) + '</div>' +
       '<h3 class="pop-title">' + esc(a.t) + '</h3>' +
       (a.th.length ? '<div class="pop-themes"><b>Action theme:</b> ' + a.th.map(esc).join(', ') + '</div>' : '') +
       (a.ws.length ? '<div class="pop-themes"><b>Waste streams:</b> ' + a.ws.map(esc).join(', ') + '</div>' : '') +
@@ -443,7 +472,7 @@
       el.innerHTML = '<h3 class="list-h">' + fmtN(items.length) + ' actions at this location</h3><p class="list-sub">Select one to see the details.</p>';
       items.forEach(a => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'list-item';
-        b.innerHTML = '<i class="dot" style="background:' + colorOf(a) + '"></i><span class="t">' + esc(a.t) + '</span>';
+        b.innerHTML = dotHtml(colorOf(a), classOf(a) === MULTI) + '<span class="t">' + esc(a.t) + '</span>';
         b.addEventListener('click', ev => {
           // the clicked button is removed from the page by setContent: without stopPropagation the map would
           // treat the click as a click on the map and close the popup straight away
@@ -467,7 +496,6 @@
       bases[name] = L.layerGroup(b.layers.map((l, i) => L.tileLayer(l.url, { maxZoom: 19, maxNativeZoom: l.maxNativeZoom, attribution: i === 0 ? b.attr : '' })));
     }
     bases[Object.keys(bases)[0]].addTo(map);
-    const layersCtl = L.control.layers(bases, null, { position: 'topright', collapsed: true });
     if (view) map.setView([view[0], view[1]], view[2]); else map.setView(CFG.home.center, CFG.home.zoom);
     cluster = L.markerClusterGroup({
       chunkedLoading: true, chunkInterval: 120, chunkDelay: 20, showCoverageOnHover: false, maxClusterRadius: 48,
@@ -485,8 +513,7 @@
     });
     flat = L.layerGroup();
     initZoomResults();
-    layersCtl.addTo(map);
-    initLegend();
+    initPanel(bases);                 // added last, so it sits under the zoom buttons
     window.__ewwr = { map, cluster, get flat() { return flat; } };   // handy for debugging / custom embeds
     map.on('moveend', syncUrl);
     map.on('zoomend', () => { if (!S.cl && VIS.length) layoutFlat(); });
@@ -507,16 +534,19 @@
     });
     new Ctl({ position: 'topright' }).addTo(map);
   }
-  /* Fit the map to the filtered actions. The controls that float over the map (the "Filters" button on the left,
-     zoom buttons on the right, the open legend at the bottom) are taken into account, so no point ends up hidden under them. */
+  /* Fit the map to the filtered actions. The things that float over the map (the "Filters" button on the left, the zoom
+     buttons and the open "Map settings" panel on the right) are taken into account, so no point ends up hidden under them. */
   function zoomToResults() {
     if (!VIS.length) return;
-    const size = map.getSize(), narrow = size.x < 600;
-    const legendH = legendEl && legendEl.style.display !== 'none' && !legendEl.classList.contains('closed') ? legendEl.offsetHeight : 28;
-    const cap = (v, max) => Math.max(0, Math.min(v, max));
+    const size = map.getSize(), narrow = size.x < 600, cap = (v, max) => Math.max(0, Math.min(v, max));
+    let top = narrow ? 64 : 40, right = 64;
+    if (panelOpen && panelEl) {          // the open panel: keep clear of its width (wide screens) or of its height (narrow ones)
+      const m = map.getContainer().getBoundingClientRect(), r = panelEl.getBoundingClientRect();
+      if (narrow) top = Math.max(top, r.bottom - m.top + 10); else right = Math.max(right, m.right - r.left + 12);
+    }
     map.fitBounds(L.latLngBounds(VIS.map(a => [a.la, a.lo])), {
-      paddingTopLeft: L.point(cap(narrow ? 24 : 40, size.x / 4), cap(narrow ? 64 : 40, size.y / 4)),
-      paddingBottomRight: L.point(cap(64, size.x / 4), cap((narrow ? legendH : 0) + 36, size.y / 3)),
+      paddingTopLeft: L.point(cap(narrow ? 24 : 40, size.x / 4), cap(top, size.y / 2)),
+      paddingBottomRight: L.point(cap(right, size.x / 2), cap(36, size.y / 3)),
       maxZoom: 13,
     });
   }
@@ -568,9 +598,9 @@
     const view = stateFromHash();
     initMap(view);
     buildColorInfo();
-    if (!colorInfo[S.cb]) S.cb = 'entity';      // e.g. a shared link asks for waste streams but this export has none
+    if (!colorInfo[S.cb]) S.cb = 'none';      // e.g. a shared link asks for waste streams but this export has none
     ALL.forEach(a => {
-      const m = L.circleMarker([a.la, a.lo], { radius: 6.5, weight: 1.4, color: '#fff', opacity: 1, fillColor: colorOf(a), fillOpacity: 0.93 });
+      const m = L.circleMarker([a.la, a.lo], Object.assign({ radius: 6.5, opacity: 1, fillOpacity: 0.93 }, styleOf(a)));
       m._a = a; a._m = m;
       m.on('click', () => openDetail(a, m.getLatLng()));
       m.bindTooltip(esc(a.t), { direction: 'top', offset: [0, -6], className: 'tip' });
@@ -587,6 +617,7 @@
     // the "Reset filters" bar gets a shadow while the filters scroll underneath it
     const sideScroll = $('.side-scroll');
     sideScroll.addEventListener('scroll', () => $('.reset-bar').classList.toggle('scrolled', sideScroll.scrollTop > 4), { passive: true });
+    $('#showResults').addEventListener('click', () => { $('#app').classList.add('collapsed'); $('#toggle').setAttribute('aria-expanded', 'false'); });
     $('#clusterToggle').addEventListener('change', e => { S.cl = e.target.checked; closePopup(); applyFilters(); });
     $('#resetAll').addEventListener('click', () => {
       Object.assign(S, { q: '', df: '', dt: '' }); FILTER_IDS.concat('d').forEach(k => S[k].clear());
