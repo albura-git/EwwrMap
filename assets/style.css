@@ -241,7 +241,10 @@ a.leaflet-popup-close-button { color: var(--olive); top: 6px; right: 6px; }
   .band-btn.done { background: #fff; color: var(--olive); }
 }
 @media (max-width: 560px) {
-  .mset { width: min(262px, calc(100vw - 130px)); }
+  .mset { width: min(262px, calc(100vw - 20px)); }
+  .mset .hint { display: none; }                                  /* make room for the legend on small phones */
+  .ms-base .opt { display: inline-flex; clear: none; margin-right: 18px; }
+  .mset .ms-b > .ms-legend { min-height: 150px; }
   .mset .ms-b { max-height: calc(100vh - 300px); }
 }
 @media print { .toggle, #sidebar { display: none; } }

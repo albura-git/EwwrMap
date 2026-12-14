@@ -392,9 +392,9 @@
     }
   }
 
-  /* ------------------------------------------------------------------ "Map settings" panel (map control, top right) */
+  /* ------------------------------------------------------------------ "Map settings" panel (map control, bottom right) */
   /* Closed it is just a title. Open it holds the colour choice, the cluster switch, the base map and, once a colouring is
-     chosen, its legend. It is anchored at the top, so it grows downwards and nothing moves under the pointer. */
+     chosen, its legend. It sits in the bottom-right corner and opens upwards. */
   function initPanel(bases) {
     const Panel = L.Control.extend({
       onAdd() {
@@ -423,7 +423,7 @@
         return panelEl;
       },
     });
-    new Panel({ position: 'topright' }).addTo(map);
+    new Panel({ position: 'bottomright' }).addTo(map);      // above the attribution, bottom right
   }
   function updateLegend() {
     if (!legendEl) return;
@@ -513,7 +513,7 @@
     });
     flat = L.layerGroup();
     initZoomResults();
-    initPanel(bases);                 // added last, so it sits under the zoom buttons
+    initPanel(bases);
     window.__ewwr = { map, cluster, get flat() { return flat; } };   // handy for debugging / custom embeds
     map.on('moveend', syncUrl);
     map.on('zoomend', () => { if (!S.cl && VIS.length) layoutFlat(); });
@@ -535,18 +535,18 @@
     new Ctl({ position: 'topright' }).addTo(map);
   }
   /* Fit the map to the filtered actions. The things that float over the map (the "Filters" button on the left, the zoom
-     buttons and the open "Map settings" panel on the right) are taken into account, so no point ends up hidden under them. */
+     buttons on the right, the open "Map settings" panel at the bottom right) are taken into account, so no point ends up hidden under them. */
   function zoomToResults() {
     if (!VIS.length) return;
     const size = map.getSize(), narrow = size.x < 600, cap = (v, max) => Math.max(0, Math.min(v, max));
-    let top = narrow ? 64 : 40, right = 64;
+    let top = narrow ? 64 : 40, right = 64, bottom = 36;
     if (panelOpen && panelEl) {          // the open panel: keep clear of its width (wide screens) or of its height (narrow ones)
       const m = map.getContainer().getBoundingClientRect(), r = panelEl.getBoundingClientRect();
-      if (narrow) top = Math.max(top, r.bottom - m.top + 10); else right = Math.max(right, m.right - r.left + 12);
+      if (narrow) bottom = Math.max(bottom, m.bottom - r.top + 10); else right = Math.max(right, m.right - r.left + 12);
     }
     map.fitBounds(L.latLngBounds(VIS.map(a => [a.la, a.lo])), {
       paddingTopLeft: L.point(cap(narrow ? 24 : 40, size.x / 4), cap(top, size.y / 2)),
-      paddingBottomRight: L.point(cap(right, size.x / 2), cap(36, size.y / 3)),
+      paddingBottomRight: L.point(cap(right, size.x / 2), cap(bottom, size.y / 2)),
       maxZoom: 13,
     });
   }
