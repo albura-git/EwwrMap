@@ -134,35 +134,38 @@ select {
 .error { background: #fff; color: #8a1f1f; }
 .loading[hidden], .error[hidden] { display: none; }
 
-/* "Map settings" panel (a Leaflet control, top right, under the zoom buttons) */
-.mset { width: 262px; background: rgba(255,255,255,.95); border: 1px solid var(--olive); box-shadow: 0 1px 6px rgba(0,0,0,.2); font-size: 13px; }
-/* "frosted glass": the map stays faintly visible behind the panel (points that appear, disappear or change colour can still be seen) */
+/* "Map settings" + legend: one Leaflet control, bottom right. The settings box is anchored at the bottom; the legend is a second box above it. */
+.mgroup { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-height: calc(100vh - 54px - 170px - 36px); font-size: 13px; }
+.mset, .mlegend { background: rgba(255,255,255,.95); box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.mset { flex: 0 0 auto; width: 262px; border: 1px solid var(--olive); }
+/* "frosted glass": the map stays faintly visible behind the boxes (points that appear, disappear or change colour can still be seen) */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mset { background: rgba(255,255,255,.74); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
+  .mlegend { background: rgba(255,255,255,.58); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
 }
 .mset .ms-h { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; padding: 9px 12px; background: none; border: 0; cursor: pointer; text-align: left;
   font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .mset .ms-h:focus-visible { outline: 2px solid var(--green); outline-offset: -3px; }
-.mset .ms-b { padding: 2px 12px 10px; max-height: calc(100vh - 290px); display: flex; flex-direction: column; }
+.mset .ms-b { padding: 2px 12px 10px; max-height: calc(100vh - 330px); overflow-y: auto; scrollbar-width: thin; }
 .mset.closed .ms-b { display: none; }
-.mset .ms-b > * { flex: 0 0 auto; }
 .mset.closed .caret { transform: rotate(180deg); }
 .mset .field-label { display: block; margin: 0 0 4px; font-size: 13px; }
 .mset select { height: 34px; font-size: 14px; }
 .mset .opt { font-size: 13.5px; }
-.mset .opt-cluster .name { white-space: normal; }
 .mset .opt-cluster { margin-top: 12px; }
+.mset .opt-cluster .name { white-space: normal; }
 .mset .hint { font-size: 11.5px; margin: 4px 0 0; line-height: 1.25; }
-.mset .ms-b > .ms-legend { flex: 1 1 auto; min-height: 90px; overflow-y: auto; scrollbar-width: thin; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }   /* only the legend scrolls; the controls stay in view */
-.ms-legend[hidden] { display: none; }
-.ms-legend .sub { font-size: 11.5px; color: #5d6655; margin: 0 0 6px; line-height: 1.25; }
-.ms-legend .row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
-.ms-legend .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-legend .row .n { color: var(--faded); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.ms-legend .row.zero { opacity: .4; }
+.mlegend { flex: 0 1 auto; min-height: 0; width: 244px; overflow-y: auto; scrollbar-width: thin; padding: 9px 12px 8px; border: 1px solid rgba(66,75,46,.45); border-left: 4px solid var(--green); }
+.mlegend[hidden] { display: none; }
+.mlegend h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.mlegend .sub { font-size: 11.5px; color: #4f5944; margin: 0 0 6px; line-height: 1.25; }
+.mlegend .row { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+.mlegend .row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mlegend .row .n { color: #6f6f6f; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.mlegend .row.zero { opacity: .4; }
 .ms-base { margin: 12px 0 0; padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
 .ms-base legend { padding: 0; font-size: 13px; float: left; width: 100%; margin-bottom: 2px; }
-.ms-base .opt { clear: both; padding: 2px 0; }
+.ms-base .opt { display: inline-flex; margin-right: 18px; padding: 2px 0; }
 .ms-base .opt input { border-radius: 50%; }
 .ms-base .opt input:checked::after { left: 3px; top: 3px; width: 8px; height: 8px; border: 0; background: #fff; border-radius: 50%; transform: none; }
 
@@ -242,10 +245,10 @@ a.leaflet-popup-close-button { color: var(--olive); top: 6px; right: 6px; }
 }
 @media (max-width: 560px) {
   .mset { width: min(262px, calc(100vw - 20px)); }
-  .mset .hint { display: none; }                                  /* make room for the legend on small phones */
-  .ms-base .opt { display: inline-flex; clear: none; margin-right: 18px; }
-  .mset .ms-b > .ms-legend { min-height: 150px; }
-  .mset .ms-b { max-height: calc(100vh - 300px); }
+  .mlegend { width: min(244px, calc(100vw - 20px)); }
+}
+@media (max-height: 760px) {
+  .mset .hint { display: none; }                                  /* keep room for the legend on short screens */
 }
 @media print { .toggle, #sidebar { display: none; } }
 

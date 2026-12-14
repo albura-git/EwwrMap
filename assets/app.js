@@ -99,7 +99,7 @@
   /* Facets that work as lists of checkboxes (id -> state key). 'ws' (waste streams) only appears when the data contains it. */
   const FILTER_IDS = ['e', 'th', 'ws', 'co', 'rg'];
   const S = { q: '', e: new Set(), th: new Set(), ws: new Set(), co: new Set(), rg: new Set(), d: new Set(), df: '', dt: '', cb: 'none', cl: true, rgCountries: new Set() };
-  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, panelEl, legendEl, panelOpen = false, dateMode = 'chips', colorInfo = {}, dateList = [];
+  let ALL = [], VIS = [], META = {}, map, cluster, flat, zoomCtl, groupEl, legendEl, panelOpen = false, dateMode = 'chips', colorInfo = {}, dateList = [];
   let popup = null;
   const FACETS = {};            // facet id -> {values:[...], opts:{value:{row,n,input,dot}}, get:a=>[...]}
 
@@ -392,44 +392,47 @@
     }
   }
 
-  /* ------------------------------------------------------------------ "Map settings" panel (map control, bottom right) */
-  /* Closed it is just a title. Open it holds the colour choice, the cluster switch, the base map and, once a colouring is
-     chosen, its legend. It sits in the bottom-right corner and opens upwards. */
+  /* ------------------------------------------------------------------ "Map settings" panel and legend (map control, bottom right) */
+  /* One control with two stacked boxes. "Map settings" is anchored at the bottom and never moves: closed it is just a title,
+     open it holds the colour choice, the cluster switch and the base map. When a colouring is chosen, its legend appears
+     as a second, lighter box above it (only while the settings are open). */
   function initPanel(bases) {
     const Panel = L.Control.extend({
       onAdd() {
-        panelEl = L.DomUtil.create('div', 'mset closed');
-        panelEl.innerHTML =
-          '<button type="button" class="ms-h" aria-expanded="false" aria-controls="msBody"><span>Map settings</span><i class="caret"></i></button>'
+        groupEl = L.DomUtil.create('div', 'mgroup');
+        groupEl.innerHTML =
+          '<div class="mlegend" id="legend" hidden></div>'
+          + '<div class="mset closed">'
+          + '<button type="button" class="ms-h" aria-expanded="false" aria-controls="msBody"><span>Map settings</span><i class="caret"></i></button>'
           + '<div class="ms-b" id="msBody">'
           + '<label class="field-label" for="colorBy">Colour points by</label><select id="colorBy"></select>'
           + '<label class="opt opt-cluster"><input type="checkbox" id="clusterToggle" checked><span class="name">Group nearby points into clusters</span></label>'
-          + '<p class="hint small">Switch it off to see every action as its own point. Actions at the same spot are spread out in a small flower.</p>'
+          + '<p class="hint">Switch it off to see every action as its own point. Actions at the same spot are spread out in a small flower.</p>'
           + '<fieldset class="ms-base"><legend>Base map</legend>' + Object.keys(bases).map((n, i) =>
             '<label class="opt"><input type="radio" name="basemap" value="' + esc(n) + '"' + (i ? '' : ' checked') + '><span class="name">' + esc(n) + '</span></label>').join('') + '</fieldset>'
-          + '<div class="ms-legend" id="legend"></div>'
-          + '</div>';
-        legendEl = $('#legend', panelEl);
-        L.DomEvent.disableClickPropagation(panelEl); L.DomEvent.disableScrollPropagation(panelEl);
-        $('.ms-h', panelEl).addEventListener('click', () => {
-          panelOpen = !panelOpen; panelEl.classList.toggle('closed', !panelOpen);
-          $('.ms-h', panelEl).setAttribute('aria-expanded', String(panelOpen));
+          + '</div></div>';
+        legendEl = $('#legend', groupEl);
+        const settings = $('.mset', groupEl), head = $('.ms-h', groupEl);
+        L.DomEvent.disableClickPropagation(groupEl); L.DomEvent.disableScrollPropagation(groupEl);
+        head.addEventListener('click', () => {
+          panelOpen = !panelOpen; settings.classList.toggle('closed', !panelOpen);
+          head.setAttribute('aria-expanded', String(panelOpen)); updateLegend();
         });
-        panelEl.addEventListener('change', e => {            // base map radios
+        settings.addEventListener('change', e => {            // base map radios
           if (e.target.name !== 'basemap') return;
           Object.values(bases).forEach(l => map.removeLayer(l));
           bases[e.target.value].addTo(map);
         });
-        return panelEl;
+        return groupEl;
       },
     });
-    new Panel({ position: 'bottomright' }).addTo(map);      // above the attribution, bottom right
+    new Panel({ position: 'bottomright' }).addTo(map);      // above the attribution
   }
   function updateLegend() {
     if (!legendEl) return;
     const info = curMode();
-    legendEl.hidden = S.cb === 'none';
-    if (S.cb === 'none') { legendEl.innerHTML = ''; return; }
+    legendEl.hidden = S.cb === 'none' || !panelOpen;
+    if (legendEl.hidden) return;
     // points on the map per class; the numbers shown for a filter-backed mode are instead the filter's own numbers
     const pts = new Map();
     VIS.forEach(a => { const k = info.of(a); pts.set(k, (pts.get(k) || 0) + 1); });
@@ -439,7 +442,7 @@
       const n = special(c) ? null : fc ? (fc[c.key] || 0) : (pts.get(c.key) || 0);
       return '<div class="row' + (n === 0 ? ' zero' : '') + '">' + dotHtml(c.color, c.multi) + '<span class="name">' + esc(c.label) + '</span><span class="n">' + (n === null ? '' : fmtN(n)) + '</span></div>';
     }).join('');
-    legendEl.innerHTML = (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + rows;
+    legendEl.innerHTML = '<h4>' + esc(MODES[S.cb].label) + '</h4>' + (info.note ? '<p class="sub">' + esc(info.note) + '</p>' : '') + '<div class="rows">' + rows + '</div>';
   }
 
   /* ------------------------------------------------------------------ popups */
@@ -540,8 +543,8 @@
     if (!VIS.length) return;
     const size = map.getSize(), narrow = size.x < 600, cap = (v, max) => Math.max(0, Math.min(v, max));
     let top = narrow ? 64 : 40, right = 64, bottom = 36;
-    if (panelOpen && panelEl) {          // the open panel: keep clear of its width (wide screens) or of its height (narrow ones)
-      const m = map.getContainer().getBoundingClientRect(), r = panelEl.getBoundingClientRect();
+    if (panelOpen && groupEl) {          // the open panel: keep clear of its width (wide screens) or of its height (narrow ones)
+      const m = map.getContainer().getBoundingClientRect(), r = groupEl.getBoundingClientRect();
       if (narrow) bottom = Math.max(bottom, m.bottom - r.top + 10); else right = Math.max(right, m.right - r.left + 12);
     }
     map.fitBounds(L.latLngBounds(VIS.map(a => [a.la, a.lo])), {
