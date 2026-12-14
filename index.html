@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="vendor/fonts/outfit.css">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="vendor/markercluster/MarkerCluster.css">
-  <link rel="stylesheet" href="assets/style.css?v=20261214a">
+  <link rel="stylesheet" href="assets/style.css?v=20261214d">
 </head>
 <body>
   <header class="band" id="band">
@@ -22,7 +22,7 @@
   </header>
 
   <div id="app" class="collapsed-init">
-    <aside id="sidebar" aria-label="Filters and map settings">
+    <aside id="sidebar" aria-label="Filters">
       <button id="toggle" class="toggle" type="button" aria-expanded="true" aria-controls="sidebar" title="Hide / show filters">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="toggle-label">Filters</span>
@@ -37,17 +37,6 @@
         <p class="hint">Search by action <strong>title</strong>, <strong>city</strong> or <strong>address</strong>.</p>
 
 
-        <section class="facet" data-facet="settings">
-          <h2 class="facet-h"><span>Map settings</span><i class="caret"></i></h2>
-          <div class="facet-b">
-            <label class="field-label" for="colorBy">Colour points by</label>
-            <select id="colorBy"></select>
-            <p class="hint small">The colour setting is kept while you filter.</p>
-            <label class="opt opt-cluster"><input type="checkbox" id="clusterToggle" checked><span class="name">Group nearby points into clusters</span></label>
-            <p class="hint small">Switch it off to see every action as its own point. Actions placed at the same spot are spread out in a small flower, so each colour is visible.</p>
-          </div>
-        </section>
-
         <section class="facet" data-facet="e"><h2 class="facet-h"><span>Entity type</span><i class="caret"></i></h2><div class="facet-b" id="f-e"></div></section>
         <section class="facet" data-facet="th"><h2 class="facet-h"><span>Action theme</span><i class="caret"></i></h2><div class="facet-b" id="f-th"></div></section>
         <section class="facet" data-facet="ws" id="facet-ws" hidden><h2 class="facet-h"><span>Waste streams</span><i class="caret"></i></h2><div class="facet-b" id="f-ws"></div></section>
@@ -57,6 +46,7 @@
 
         <p class="foot" id="foot"></p>
       </div>
+      <div class="side-foot"><button type="button" id="showResults">Show <span id="showN"></span> actions</button></div>
     </aside>
 
     <main id="mapwrap">
@@ -68,6 +58,6 @@
 
   <script src="vendor/leaflet/leaflet.js"></script>
   <script src="vendor/markercluster/leaflet.markercluster.js"></script>
-  <script src="assets/app.js?v=20261214a"></script>
+  <script src="assets/app.js?v=20261214d"></script>
 </body>
 </html>

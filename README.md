@@ -7,24 +7,32 @@ Versione online: <https://albura-git.github.io/EwwrMap>
 ## Cosa fa
 
 - **Mappa** con zoom (rotella, pulsanti, doppio clic) e due mappe di base selezionabili (Light, Streets).
-- **Cluster**: i punti vicini sono raggruppati e ne vengono caricati solo quelli necessari alla vista corrente.
-  Un interruttore in *Map settings* disattiva i cluster: ogni azione diventa un punto e quelle che condividono le
+- **Cluster**: i punti vicini sono raggruppati (cerchi bianchi con anello scuro e numero: sono neutri apposta, così non
+  si scambiano per colori della legenda; la grandezza indica la quantità). Un interruttore in *Map settings* disattiva i cluster: ogni azione diventa un punto e quelle che condividono le
   stesse coordinate si aprono a «girasole» attorno al punto, così se ne vede il colore.
 - **Pannello a sinistra**, aperto all'avvio e chiudibile (su mobile parte chiuso), con ricerca (titolo, città, indirizzo)
   e filtri per tipo di entità, tema (R), **Waste streams** (compare solo se nei dati), data, paese e regione.
   I conteggi si aggiornano a ogni scelta. «Reset filters» compare in cima, fisso, solo quando c'è un filtro attivo.
-- **Colorazione dinamica** dei punti, scelta in *Map settings* e mantenuta dopo i filtri: tipo di entità (predefinito),
-  tema/R, **waste streams** (solo se nei dati), primo giorno, durata, colore unico. Per le azioni con più temi vale il
-  colore della R di priorità più alta (da Refuse a Clean up). Per i waste streams, un'azione con più valori prende il
-  colore del **meno frequente** tra i suoi (così i flussi minori restano visibili; «Other» per ultimo); se filtri per
-  waste stream vale quello che hai selezionato. Le azioni senza waste streams sono grigio chiaro («Not specified»). La **legenda** sulla mappa, aperta di default, si chiude e riapre con la freccia nel titolo.
+- **Pannello «Map settings»** in alto a destra, sotto i pulsanti zoom. Chiuso è solo il titolo; aperto contiene la scelta
+  della colorazione, l'interruttore dei cluster, la mappa di base (Light / Streets) e, se è scelta una colorazione, la sua
+  legenda (scorre da sola se è lunga). Cresce verso il basso, quindi nulla si sposta sotto il mouse.
+- **Colorazione dei punti**: all'avvio **colore unico** (verde). Si può cambiare in: tipo di entità, tema/R, **waste streams**
+  (solo se nei dati), durata. **Regola unica**: un punto prende il colore di un valore solo se l'azione ne ha esattamente
+  uno. Con **più valori** (più temi, più waste streams, giorni non consecutivi) il punto è **bianco con anello scuro**
+  («Several options»); senza valore è grigio chiaro. Il colore di un punto non cambia con i filtri: i filtri decidono quali
+  punti si vedono. Con un filtro attivo restano quindi i colori delle voci scelte più il bianco. I numeri in legenda sono
+  **gli stessi dei filtri** (azioni che contengono quel valore), quindi possono sommare più dei punti in mappa; le righe
+  «Several options» e «Not specified» non hanno numero. Durata: 1 giorno, 2–3, 4–6, 7+ (giorni consecutivi).
 - **Popup** al clic con tipo di ente, titolo, temi, waste streams, luogo, date e link `target="_blank"` alla scheda
   su ewwr.eu. Se più azioni condividono lo stesso punto si apre un elenco, da cui si passa al dettaglio e si torna indietro.
 - **Header**: titolo, «You are viewing N actions» (oppure «N of TOT actions» con i filtri) e pulsante *Share this view*,
   che copia un link con filtri, colorazione e posizione della mappa (utile per post social su un tema).
   Sotto gli 800 px sparisce «You are viewing»; sotto i 560 px il pulsante diventa solo icona. Funziona fino a ~340 px.
+- **Su telefono** (fino a 760 px) i filtri si aprono sopra la mappa con uno sfondo semitrasparente sfocato, così i punti
+  che cambiano si intravedono; in fondo c'è il pulsante «Show N actions» che chiude il pannello, e sul pulsante *Filters*
+  compare quanti filtri sono attivi («Filters · 3»). Anche il pannello *Map settings* ha lo sfondo sfocato.
 - **Zoom sui risultati**: con filtri attivi compare un pulsante sotto + e −; inquadra tutte le azioni filtrate tenendo
-  conto dei controlli sovrapposti alla mappa (pulsante Filters, legenda, zoom).
+  conto dei controlli sovrapposti alla mappa (pulsante Filters, zoom, pannello Map settings se aperto).
 - Grafica allineata a ewwr.eu (font Outfit, palette oliva / verde / ardesia). Interfaccia in inglese.
 
 ## Come si aggiornano i dati
@@ -100,7 +108,7 @@ Blocco «HTML personalizzato»:
 `?embed=1` nasconde il titolo e lascia solo la barra con il conteggio e il pulsante di condivisione. Si possono
 aggiungere filtri già impostati, per esempio `?embed=1#th=Reuse&cb=theme`.
 Parametri dell'indirizzo: `q` ricerca, `e` entità, `th` temi, `ws` waste streams, `co` paesi, `rg` regioni,
-`d` giorni, `cb` colorazione (`entity|theme|ws|start|duration|none`), `cl=0` senza cluster, `v` posizione.
+`d` giorni, `cb` colorazione (`entity|theme|ws|duration`; senza `cb` = colore unico), `cl=0` senza cluster, `v` posizione.
 
 ## Provarla in locale
 Aprendo `index.html` con doppio clic il browser blocca la lettura di `data/data.json`. Basta un mini-server:
@@ -108,7 +116,7 @@ Aprendo `index.html` con doppio clic il browser blocca la lettura di `data/data.
 
 ## Personalizzare (`assets/app.js`)
 - **Modi di colorazione**: `MODES` (etichetta) + `buildColorInfo()` (regole e colori).
-- **Palette**: `CFG.palette`, `CFG.themeColors` (un colore per ogni R), `CFG.wasteColors` (un colore per ogni waste stream; quelli non elencati prendono un colore dalla palette), `CFG.rampDates`, `CFG.rampDuration`; ordine dei temi: `CFG.themeOrder`; priorità dei waste streams nei punti con più valori: `CFG.wastePriority` (vuoto = il meno frequente vince).
+- **Palette**: `CFG.palette`, `CFG.themeColors` (un colore per ogni R), `CFG.wasteColors` (un colore per ogni waste stream; quelli non elencati prendono un colore dalla palette), `CFG.rampDuration`; ordine dei temi: `CFG.themeOrder`; colore dei punti con più valori: `CFG.multiColor` e `CFG.multiRing`.
 - **Nuovo filtro a spunta**: aggiungi l'id a `FILTER_IDS`, un `<section>` in `index.html` (come `facet-ws`) e una riga
   in `buildSidebar()`, `match()` e (se vuoi mostrarlo) nel popup `detailEl()`.
 - **Colori e font della pagina**: variabili all'inizio di `assets/style.css`.
