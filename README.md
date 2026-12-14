@@ -14,8 +14,10 @@ Versione online: <https://albura-git.github.io/EwwrMap>
   e filtri per tipo di entità, tema (R), **Waste streams** (compare solo se nei dati), data, paese e regione.
   I conteggi si aggiornano a ogni scelta. «Reset filters» compare in cima, fisso, solo quando c'è un filtro attivo.
 - **Colorazione dinamica** dei punti, scelta in *Map settings* e mantenuta dopo i filtri: tipo di entità (predefinito),
-  tema/R, primo giorno, durata, colore unico. Per le azioni con più temi vale il colore della R di priorità più alta
-  (da Refuse a Clean up). La **legenda** sulla mappa, aperta di default, si chiude e riapre con la freccia nel titolo.
+  tema/R, **waste streams** (solo se nei dati), primo giorno, durata, colore unico. Per le azioni con più temi vale il
+  colore della R di priorità più alta (da Refuse a Clean up). Per i waste streams, un'azione con più valori prende il
+  colore del **meno frequente** tra i suoi (così i flussi minori restano visibili; «Other» per ultimo); se filtri per
+  waste stream vale quello che hai selezionato. Le azioni senza waste streams sono grigio chiaro («Not specified»). La **legenda** sulla mappa, aperta di default, si chiude e riapre con la freccia nel titolo.
 - **Popup** al clic con tipo di ente, titolo, temi, waste streams, luogo, date e link `target="_blank"` alla scheda
   su ewwr.eu. Se più azioni condividono lo stesso punto si apre un elenco, da cui si passa al dettaglio e si torna indietro.
 - **Header**: titolo, «You are viewing N actions» (oppure «N of TOT actions» con i filtri) e pulsante *Share this view*,
@@ -41,6 +43,10 @@ Versione online: <https://albura-git.github.io/EwwrMap>
 3. Parte da sola l'automazione *Aggiorna i dati della mappa* (scheda **Actions**). Se non parte, aprila e premi *Run workflow*.
    Pulisce i dati, trova le coordinate dei soli indirizzi nuovi o modificati, scrive `data/data.json` e GitHub Pages
    pubblica la mappa aggiornata (1-2 minuti dopo la fine).
+
+**Nome della colonna**: nell'export del sito si chiama `Impact Areas` (nome della tassonomia) e probabilmente resterà così;
+lo script la accetta già. Nella mappa il filtro si chiama «Waste streams»: se in futuro si preferisce «Impact areas»,
+va cambiato in `index.html` (titolo del filtro), nel popup (`detailEl()`) e in `MODES`/`FACET_LABEL` di `assets/app.js`.
 
 Per aggiungere **un altro dato** all'export (come è stato fatto con Waste streams): una voce in `OPTIONAL_COLUMNS` e la
 lettura in `normalise()` di `scripts/build_data.py`, e un filtro in `assets/app.js` (vedi *Personalizzare*).
@@ -94,7 +100,7 @@ Blocco «HTML personalizzato»:
 `?embed=1` nasconde il titolo e lascia solo la barra con il conteggio e il pulsante di condivisione. Si possono
 aggiungere filtri già impostati, per esempio `?embed=1#th=Reuse&cb=theme`.
 Parametri dell'indirizzo: `q` ricerca, `e` entità, `th` temi, `ws` waste streams, `co` paesi, `rg` regioni,
-`d` giorni, `cb` colorazione (`entity|theme|start|duration|none`), `cl=0` senza cluster, `v` posizione.
+`d` giorni, `cb` colorazione (`entity|theme|ws|start|duration|none`), `cl=0` senza cluster, `v` posizione.
 
 ## Provarla in locale
 Aprendo `index.html` con doppio clic il browser blocca la lettura di `data/data.json`. Basta un mini-server:
@@ -102,7 +108,7 @@ Aprendo `index.html` con doppio clic il browser blocca la lettura di `data/data.
 
 ## Personalizzare (`assets/app.js`)
 - **Modi di colorazione**: `MODES` (etichetta) + `buildColorInfo()` (regole e colori).
-- **Palette**: `CFG.palette`, `CFG.themeColors` (un colore per ogni R), `CFG.rampDates`, `CFG.rampDuration`; ordine dei temi: `CFG.themeOrder`.
+- **Palette**: `CFG.palette`, `CFG.themeColors` (un colore per ogni R), `CFG.wasteColors` (un colore per ogni waste stream; quelli non elencati prendono un colore dalla palette), `CFG.rampDates`, `CFG.rampDuration`; ordine dei temi: `CFG.themeOrder`; priorità dei waste streams nei punti con più valori: `CFG.wastePriority` (vuoto = il meno frequente vince).
 - **Nuovo filtro a spunta**: aggiungi l'id a `FILTER_IDS`, un `<section>` in `index.html` (come `facet-ws`) e una riga
   in `buildSidebar()`, `match()` e (se vuoi mostrarlo) nel popup `detailEl()`.
 - **Colori e font della pagina**: variabili all'inizio di `assets/style.css`.
